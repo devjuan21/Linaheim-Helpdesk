@@ -1,0 +1,157 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --color-primary: #ed1c24;
+  --color-primary-dark: #c1121f;
+  --color-primary-light: #fef2f2;
+  --color-brand-red: #ed1c24;
+  --color-brand-red-dark: #c1121f;
+}
+
+:root {
+  --brand-primary: #ed1c24;
+  --brand-dark-red: #c1121f;
+  --brand-bg: #ffffff;
+  --brand-bg-secondary: #f9fafb;
+  --brand-text: #111827;
+  --brand-text-muted: #64748b;
+  --brand-border: #e5e7eb;
+  --radius-panel: 8px;
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --radius-badge: 4px;
+  --control-height: 38px;
+}
+
+html,
+body {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  background-color: #f9fafb;
+  color: #111827;
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+::selection {
+  background-color: rgba(237, 28, 36, 0.14);
+  color: #c1121f;
+}
+
+/* Custom focus ring styling for accessibility on interactive non-text elements */
+*:focus-visible {
+  outline: 2px solid #ed1c24;
+  outline-offset: 2px;
+}
+
+/* Single unified Linaheim red focus styling for all form controls */
+input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+textarea,
+select {
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):focus,
+input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):focus-visible,
+textarea:focus,
+textarea:focus-visible,
+select:focus,
+select:focus-visible {
+  outline: none !important;
+  border-color: #ed1c24 !important;
+  box-shadow: 0 0 0 3px rgba(237, 28, 36, 0.14) !important;
+}
+
+/* Accessible focus ring for checkboxes and radio buttons */
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible {
+  outline: 2px solid #ed1c24 !important;
+  outline-offset: 2px !important;
+}
+
+/* Universal tactile on-clicked animation for all buttons and interactive elements */
+button:not(:disabled):active,
+[role="button"]:not([aria-disabled="true"]):active {
+  transform: scale(0.96) translateY(1px);
+}
+
+button,
+[role="button"] {
+  transition: transform 0.12s cubic-bezier(0.4, 0, 0.2, 1),
+              background-color 0.15s ease,
+              border-color 0.15s ease,
+              box-shadow 0.15s ease;
+}
+
+/* Floating Toast Bottom Progress Bar Keyframes */
+@keyframes toast-progress {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0%;
+  }
+}
+
+/* ========================================================================== */
+/* Sidebar & Layout Smooth Transition System (350ms cubic-bezier(0.22, 1, 0.36, 1)) */
+/* ========================================================================== */
+:root {
+  --sidebar-transition-duration: 350ms;
+  --sidebar-transition-timing: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar-transition-width {
+  transition: width 350ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: width;
+}
+
+.layout-transition-padding {
+  transition: padding-left 350ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: padding-left;
+}
+
+.sidebar-label-transition {
+  transition: opacity 350ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 350ms cubic-bezier(0.22, 1, 0.36, 1),
+              max-width 350ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar-header-transition {
+  transition: opacity 350ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 350ms cubic-bezier(0.22, 1, 0.36, 1),
+              max-width 350ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sidebar-section-transition {
+  transition: opacity 350ms cubic-bezier(0.22, 1, 0.36, 1),
+              transform 350ms cubic-bezier(0.22, 1, 0.36, 1),
+              max-height 350ms cubic-bezier(0.22, 1, 0.36, 1),
+              margin 350ms cubic-bezier(0.22, 1, 0.36, 1),
+              padding 350ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-transition-width,
+  .layout-transition-padding,
+  .sidebar-label-transition,
+  .sidebar-header-transition,
+  .sidebar-section-transition,
+  button,
+  [role="button"] {
+    transition-duration: 0.01ms !important;
+  }
+}

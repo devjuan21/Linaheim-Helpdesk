@@ -1,0 +1,454 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  Ticket,
+  Search,
+  RefreshCw,
+  ExternalLink,
+  X,
+} from 'lucide-react';
+import Card from '../../components/ui/Card';
+import Button from '../../components/ui/Button';
+import StatusBadge from '../../components/ui/StatusBadge';
+import PriorityBadge from '../../components/ui/PriorityBadge';
+import { useAuth } from '../../context/useAuth';
+import {
+  fetchTechnicianTickets,
+  updateAssignedTicketStatus,
+} from '../../services/itSupportService';
+import { subscribeToTicketChanges } from '../../services/realtimeService';
+import { supabase } from '../../utils/supabase';
+
+export default function ITSupportTickets() {
+  const { profile } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [tickets, setTickets] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [acceptingId, setAcceptingId] = useState(null);
+
+  // Filter states
+  const initialStatus = searchParams.get('status') || 'All';
+  const [statusFilter, setStatusFilter] = useState(initialStatus);
+  const [priorityFilter, setPriorityFilter] = useState('All');
+  const [categoryFilter, setCategoryFilter] = useState('All');
+  const [sortOrder, setSortOrder] = useState('newest');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Load active categories for filter
+  useEffect(() => {
+    async function loadCategories() {
+      try {
+        const { data } = await supabase
+          .from('ticket_categories')
+          .select('id, name')
+          .order('name');
+        if (data) setCategories(data);
+      } catch {
+        // ignore
+      }
+    }
+    loadCategories();
+  }, []);
+
+  const loadTickets = useCallback(async () => {
+    if (!profile?.id) return;
+    setIsLoading(true);
+    try {
+      const { tickets: data, error } = await fetchTechnicianTickets(
+        profile.id,
+        {
+          status: statusFilter,
+          priority: priorityFilter,
+          categoryId: categoryFilter,
+          searchQuery,
+        }
+      );
+
+      if (!error && data) {
+        const sorted = [...data];
+        if (sortOrder === 'newest') {
+          sorted.sort((a, b) => new Date(b.updated_at || b.created_at) - new Date(a.updated_at || a.created_at));
+        } else if (sortOrder === 'oldest') {
+          sorted.sort((a, b) => new Date(a.updated_at || a.created_at) - new Date(b.updated_at || b.created_at));
+        }
+        setTickets(sorted);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [profile?.id, statusFilter, priorityFilter, categoryFilter, searchQuery, sortOrder]);
+
+  useEffect(() => {
+    const paramStatus = searchParams.get('status') || 'All';
+    setStatusFilter(paramStatus);
+  }, [searchParams]);
+
+  useEffect(() => {
+    loadTickets();
+    const unsub = subscribeToTicketChanges(() => loadTickets(), {
+      channelPrefix: 'it-support-tickets',
+    });
+    return () => unsub();
+  }, [loadTickets]);
+
+  const handleStatusChange = (newStatus) => {
+    setStatusFilter(newStatus);
+    if (newStatus === 'All') {
+      searchParams.delete('status');
+    } else {
+      searchParams.set('status', newStatus);
+    }
+    setSearchParams(searchParams, { replace: true });
+  };
+
+  const handleAcceptTicket = async (ticketId) => {
+    if (!profile?.id || acceptingId) return;
+    setAcceptingId(ticketId);
+    try {
+      const { success } = await updateAssignedTicketStatus(
+        ticketId,
+        profile.id,
+        'In Progress'
+      );
+      if (success) {
+        await loadTickets();
+      }
+    } finally {
+      setAcceptingId(null);
+    }
+  };
+
+  const formatDate = (isoString) => {
+    if (!isoString) return '—';
+    try {
+      const d = new Date(isoString);
+      if (Number.isNaN(d.getTime())) return '—';
+      return d.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+    } catch {
+      return isoString;
+    }
+  };
+
+  const hasActiveFilters =
+    statusFilter !== 'All' ||
+    priorityFilter !== 'All' ||
+    categoryFilter !== 'All' ||
+    Boolean(searchQuery.trim());
+
+  const handleResetFilters = () => {
+    setStatusFilter('All');
+    setPriorityFilter('All');
+    setCategoryFilter('All');
+    setSearchQuery('');
+    searchParams.delete('status');
+    setSearchParams(searchParams, { replace: true });
+  };
+
+  const selectControlClass =
+    'h-9 px-2.5 border border-[#e5e7eb] rounded-[6px] text-xs font-medium bg-white text-[#111827] focus:outline-none focus:border-[#ed1c24] transition-colors cursor-pointer';
+
+  return (
+    <div className="space-y-4">
+      {/* Compact Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h1 className="text-[22px] font-bold text-[#111827] leading-tight tracking-tight">
+            Assigned Work Queue
+          </h1>
+          <p className="text-xs text-[#6b7280] mt-0.5">
+            Manage and resolve support tickets assigned to your technician account.
+          </p>
+        </div>
+        <div className="text-xs font-semibold text-[#6b7280] tabular-nums">
+          Showing <span className="text-[#111827]">{tickets.length}</span>{' '}
+          {tickets.length === 1 ? 'ticket' : 'tickets'}
+        </div>
+      </div>
+
+      {/* Single-Row Desktop Filter Toolbar */}
+      <Card noPadding className="p-3.5 bg-white border border-[#e5e7eb] rounded-[8px] shadow-xs">
+        <div className="flex flex-col xl:flex-row xl:items-center gap-2.5">
+          {/* Search Input */}
+          <div className="relative flex-1 min-w-0 xl:min-w-[240px]">
+            <Search
+              className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              placeholder="Search ticket #, subject, or requester..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Search assigned tickets"
+              className="w-full h-9 pl-9 pr-3 border border-[#e5e7eb] rounded-[6px] text-xs text-[#111827] placeholder:text-gray-400 focus:outline-none focus:border-[#ed1c24]"
+            />
+          </div>
+
+          {/* Filters & Actions */}
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap xl:flex-nowrap items-center gap-2 shrink-0">
+            <select
+              value={statusFilter}
+              onChange={(e) => handleStatusChange(e.target.value)}
+              aria-label="Filter by status"
+              className={selectControlClass}
+            >
+              <option value="All">Status: All</option>
+              <option value="New">Status: New</option>
+              <option value="In Progress">Status: In Progress</option>
+              <option value="Pending Resolution">Status: Pending Resolution</option>
+              <option value="Reopened">Status: Reopened</option>
+              <option value="Resolved">Status: Resolved</option>
+            </select>
+
+            <select
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+              aria-label="Filter by priority"
+              className={selectControlClass}
+            >
+              <option value="All">Priority: All</option>
+              <option value="Critical">Priority: Critical</option>
+              <option value="High">Priority: High</option>
+              <option value="Medium">Priority: Medium</option>
+              <option value="Low">Priority: Low</option>
+            </select>
+
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              aria-label="Filter by category"
+              className={selectControlClass}
+            >
+              <option value="All">Category: All</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value)}
+              aria-label="Sort tickets"
+              className={selectControlClass}
+            >
+              <option value="newest">Sort: Recently Updated</option>
+              <option value="oldest">Sort: Oldest First</option>
+            </select>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="h-9 px-2.5 inline-flex items-center justify-center gap-1 rounded-[6px] border border-[#e5e7eb] bg-gray-50 text-xs font-medium text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Clear</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={loadTickets}
+              disabled={isLoading}
+              className="h-9 px-3 inline-flex items-center justify-center gap-1.5 rounded-[6px] border border-[#e5e7eb] bg-white text-xs font-semibold text-[#111827] hover:bg-gray-50 transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin text-[#ed1c24]' : 'text-gray-500'}`} aria-hidden="true" />
+              <span>Refresh</span>
+            </button>
+          </div>
+        </div>
+      </Card>
+
+      {/* Assigned Tickets Table / Mobile List */}
+      <Card noPadding className="bg-white border border-[#e5e7eb] rounded-[8px] shadow-xs overflow-hidden">
+        {isLoading ? (
+          <div className="p-12 text-center text-gray-500 flex items-center justify-center gap-2">
+            <RefreshCw className="w-4 h-4 animate-spin text-[#ed1c24]" aria-hidden="true" />
+            <span className="text-xs font-medium">Loading assigned tickets...</span>
+          </div>
+        ) : tickets.length === 0 ? (
+          <div className="p-12 text-center space-y-2">
+            <Ticket className="w-8 h-8 text-gray-300 mx-auto" aria-hidden="true" />
+            <p className="text-sm font-semibold text-gray-900">
+              {hasActiveFilters
+                ? 'No tickets match the selected filters.'
+                : 'No tickets assigned to you at the moment.'}
+            </p>
+            <p className="text-xs text-gray-500 max-w-md mx-auto">
+              No tickets available. {hasActiveFilters
+                ? 'Try clearing or adjusting your active filters.'
+                : 'When support tickets are assigned to your technician account, they will appear here.'}
+            </p>
+            {hasActiveFilters && (
+              <div className="pt-2">
+                <Button type="button" variant="outline" size="sm" onClick={handleResetFilters}>
+                  Clear All Filters
+                </Button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
+            {/* Desktop / Tablet Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-[#f9fafb] border-b border-[#e5e7eb] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]">
+                    <th className="py-2.5 px-3.5 whitespace-nowrap">Ticket Number</th>
+                    <th className="py-2.5 px-3.5">Subject</th>
+                    <th className="py-2.5 px-3.5 whitespace-nowrap">Requester</th>
+                    <th className="py-2.5 px-3.5 whitespace-nowrap">Department</th>
+                    <th className="py-2.5 px-3.5 whitespace-nowrap">Category</th>
+                    <th className="py-2.5 px-3.5 whitespace-nowrap">Priority</th>
+                    <th className="py-2.5 px-3.5 whitespace-nowrap">Status</th>
+                    <th className="py-2.5 px-3.5 whitespace-nowrap">Submitted</th>
+                    <th className="py-2.5 px-3.5 whitespace-nowrap">Last Updated</th>
+                    <th className="py-2.5 px-3.5 text-right whitespace-nowrap">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 text-xs">
+                  {tickets.map((t) => {
+                    const requesterName = t.requester
+                      ? `${t.requester.first_name || ''} ${t.requester.last_name || ''}`.trim() ||
+                        t.requester.email
+                      : 'Employee';
+                    const deptName =
+                      t.departments?.name ||
+                      t.requester?.departments?.name ||
+                      'Operations';
+                    const categoryName = t.ticket_categories?.name || 'General';
+
+                    return (
+                      <tr key={t.id} className="hover:bg-gray-50/80 transition-colors">
+                        <td className="py-2.5 px-3.5 font-mono font-semibold text-gray-900 whitespace-nowrap">
+                          {t.ticket_number || `TKT-${t.id.slice(0, 6)}`}
+                        </td>
+                        <td className="py-2.5 px-3.5 font-medium text-[#111827] max-w-[260px] truncate" title={t.subject}>
+                          {t.subject}
+                        </td>
+                        <td className="py-2.5 px-3.5 text-gray-700 font-medium whitespace-nowrap">
+                          {requesterName}
+                        </td>
+                        <td className="py-2.5 px-3.5 text-gray-600 whitespace-nowrap">
+                          {deptName}
+                        </td>
+                        <td className="py-2.5 px-3.5 text-gray-600 whitespace-nowrap">
+                          {categoryName}
+                        </td>
+                        <td className="py-2.5 px-3.5 whitespace-nowrap">
+                          <PriorityBadge priority={t.priority} />
+                        </td>
+                        <td className="py-2.5 px-3.5 whitespace-nowrap">
+                          <StatusBadge status={t.status} />
+                        </td>
+                        <td className="py-2.5 px-3.5 text-[#6b7280] tabular-nums whitespace-nowrap">
+                          {formatDate(t.created_at)}
+                        </td>
+                        <td className="py-2.5 px-3.5 text-[#6b7280] tabular-nums whitespace-nowrap">
+                          {formatDate(t.updated_at)}
+                        </td>
+                        <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {t.status === 'New' && (
+                              <button
+                                type="button"
+                                disabled={acceptingId === t.id}
+                                onClick={() => handleAcceptTicket(t.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[6px] bg-[#ed1c24] text-white hover:bg-[#c1121f] disabled:opacity-50 font-semibold text-xs transition-colors whitespace-nowrap cursor-pointer"
+                              >
+                                {acceptingId === t.id ? 'Accepting...' : 'Accept'}
+                              </button>
+                            )}
+                            <Link
+                              to={`/it-support/tickets/${t.id}`}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bg-red-50 text-[#ed1c24] hover:bg-[#ed1c24] hover:text-white font-semibold text-xs transition-colors whitespace-nowrap"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>Open Workspace</span>
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Ticket List */}
+            <div className="md:hidden divide-y divide-gray-100">
+              {tickets.map((t) => {
+                const requesterName = t.requester
+                  ? `${t.requester.first_name || ''} ${t.requester.last_name || ''}`.trim() ||
+                    t.requester.email
+                  : 'Employee';
+                const deptName =
+                  t.departments?.name ||
+                  t.requester?.departments?.name ||
+                  'Operations';
+                const categoryName = t.ticket_categories?.name || 'General';
+
+                return (
+                  <div key={t.id} className="p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-semibold text-gray-900">
+                        {t.ticket_number || `TKT-${t.id.slice(0, 6)}`}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <PriorityBadge priority={t.priority} />
+                        <StatusBadge status={t.status} />
+                      </div>
+                    </div>
+
+                    <p className="text-sm font-semibold text-[#111827] line-clamp-2">
+                      {t.subject}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6b7280]">
+                      <span className="font-medium text-gray-700">{requesterName}</span>
+                      <span>{deptName}</span>
+                      <span>{categoryName}</span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <span className="text-[11px] text-[#6b7280] tabular-nums">
+                        Updated {formatDate(t.updated_at)}
+                      </span>
+                      <div className="inline-flex items-center gap-1.5">
+                        {t.status === 'New' && (
+                          <button
+                            type="button"
+                            disabled={acceptingId === t.id}
+                            onClick={() => handleAcceptTicket(t.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[6px] bg-[#ed1c24] text-white hover:bg-[#c1121f] disabled:opacity-50 font-semibold text-xs transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            {acceptingId === t.id ? 'Accepting...' : 'Accept'}
+                          </button>
+                        )}
+                        <Link
+                          to={`/it-support/tickets/${t.id}`}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bg-red-50 text-[#ed1c24] hover:bg-[#ed1c24] hover:text-white font-semibold text-xs transition-colors whitespace-nowrap"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Open Workspace</span>
+                        </Link>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </Card>
+    </div>
+  );
+}

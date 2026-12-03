@@ -1,0 +1,125 @@
+/**
+ * Linaheim IT Helpdesk - Categories and Configuration
+ * Stores ticket categories, subcategories, priorities, and attachment rules.
+ */
+
+export const TICKET_CATEGORIES = {
+  Hardware: [
+    "Computer Won't Turn On",
+    'Slow Computer',
+    'Keyboard or Mouse Issue',
+    'Monitor Issue',
+    'Other Hardware Issue',
+  ],
+  Software: [
+    'Application Error',
+    'Software Installation',
+    'Application Not Responding',
+    'Software Update',
+    'Other Software Issue',
+  ],
+  'Network/Internet': [
+    'No Internet Connection',
+    'Slow Internet',
+    'Wi-Fi Connection',
+    'Network Access',
+    'Other Network Issue',
+  ],
+  'Email/Outlook': [
+    'Cannot Send Email',
+    'Cannot Receive Email',
+    "Outlook Won't Open",
+    'Email Account Access',
+    'Other Email Issue',
+  ],
+  'Account/Access': [
+    'Profile Information Update',
+    'Password or Login Issue',
+    'Account Locked',
+    'Access Permission',
+    'New System Access',
+    'Other Account Issue',
+  ],
+  'Account / Profile Information Update': [
+    'Profile Information Update',
+    'Name Correction',
+    'Department / Company Change',
+    'Contact Information Update',
+    'Other Profile Update',
+  ],
+  Printer: [
+    'Printer Offline',
+    'Paper Jam',
+    'Nothing Prints',
+    'Poor Print Quality',
+    'Other Printer Issue',
+  ],
+  'System/Application': [
+    'System Error',
+    'Application Access',
+    'System Performance',
+    'Unexpected Behavior',
+    'Other System Issue',
+  ],
+  Other: [
+    'General IT Issue',
+  ],
+};
+
+export const CATEGORY_OPTIONS = Object.keys(TICKET_CATEGORIES);
+
+export function getSubcategoriesForCategory(category) {
+  if (!category || !TICKET_CATEGORIES[category]) {
+    return [];
+  }
+  return TICKET_CATEGORIES[category];
+}
+
+export const TICKET_PRIORITIES = [
+  {
+    value: 'Low',
+    label: 'Low',
+    description: 'Minor issue with limited impact on daily tasks.',
+  },
+  {
+    value: 'Medium',
+    label: 'Medium',
+    description: 'Issue affecting normal work, but with an available workaround.',
+  },
+  {
+    value: 'High',
+    label: 'High',
+    description: 'Significant disruption to critical daily work activities.',
+  },
+  {
+    value: 'Critical',
+    label: 'Critical',
+    description: 'Severe disruption requiring immediate emergency attention.',
+  },
+];
+
+export const TICKET_STATUSES = [
+  'New',
+  'In Progress',
+  'Pending Resolution',
+  'Resolved',
+  'Reopened',
+];
+
+export const ATTACHMENT_CONFIG = {
+  maxFileSize: 10 * 1024 * 1024, // 10 MB per file limit
+  maxFileSizeLabel: '10 MB',
+  supportedExtensions: [
+    'png',
+    'jpg',
+    'jpeg',
+    'pdf',
+    'doc',
+    'docx',
+    'xls',
+    'xlsx',
+    'txt',
+    'zip',
+  ],
+  acceptMimeString: '.png,.jpg,.jpeg,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip',
+};

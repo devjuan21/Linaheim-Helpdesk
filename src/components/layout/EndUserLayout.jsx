@@ -1,0 +1,40 @@
+import React, { useState } from 'react';
+import { Outlet } from 'react-router-dom';
+import Sidebar from './Sidebar';
+import Topbar from './Topbar';
+import { useSidebar } from '../../context/SidebarContext';
+
+export default function EndUserLayout() {
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const { isCollapsed } = useSidebar();
+
+  return (
+    <div className="min-h-screen bg-[#f9fafb] flex flex-col antialiased">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[#ed1c24] focus:text-white focus:text-xs focus:font-semibold focus:shadow-md"
+      >
+        Skip to main content
+      </a>
+
+      {/* Sidebar Navigation */}
+      <Sidebar
+        isOpen={mobileSidebarOpen}
+        onClose={() => setMobileSidebarOpen(false)}
+      />
+
+      {/* Main Content Area */}
+      <div
+        className={`${
+          isCollapsed ? 'lg:pl-20' : 'lg:pl-64'
+        } flex flex-col flex-1 min-w-0 layout-transition-padding`}
+      >
+        <Topbar onOpenMobileSidebar={() => setMobileSidebarOpen(true)} />
+
+        <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 p-4 sm:p-6 w-full focus:outline-none">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  );
+}
