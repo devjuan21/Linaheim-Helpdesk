@@ -12,7 +12,22 @@ const getEnvVar = (key) => {
   return undefined;
 };
 
-const rawSupabaseUrl = getEnvVar('VITE_SUPABASE_URL');
+const normalizeSupabaseUrl = (raw) => {
+  if (!raw) return undefined;
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  try {
+    const parsed = new URL(trimmed);
+    // Strip accidental /rest/v1 or /auth/v1 path if pasted from API docs
+    if (/^\/(rest|auth)\/v1(\/.*)?$/i.test(parsed.pathname)) {
+      return parsed.origin;
+    }
+    return trimmed;
+  } catch {
+    return trimmed;
+  }
+};
+
+const rawSupabaseUrl = normalizeSupabaseUrl(getEnvVar('VITE_SUPABASE_URL'));
 const rawSupabaseKey =
   getEnvVar('VITE_SUPABASE_PUBLISHABLE_KEY') || getEnvVar('VITE_SUPABASE_ANON_KEY');
 
