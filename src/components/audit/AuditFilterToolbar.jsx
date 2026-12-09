@@ -83,7 +83,7 @@ export default function AuditFilterToolbar({
             value={categoryFilter}
             onChange={(e) => onCategoryChange(e.target.value)}
             aria-label="Filter by category"
-            className="h-9 px-2.5 border border-gray-300 rounded-lg text-xs bg-white text-gray-800 focus:outline-none focus:border-[#ed1c24]"
+            className="h-9 px-2.5 border border-gray-200 rounded-[6px] text-xs font-medium bg-white text-gray-800 focus:outline-none focus:border-[#ed1c24] cursor-pointer"
           >
             <option value="All">All Categories</option>
             {(filterOptions.categories || []).map((cat) => (
@@ -97,7 +97,7 @@ export default function AuditFilterToolbar({
             value={statusFilter}
             onChange={(e) => onStatusChange(e.target.value)}
             aria-label="Filter by status"
-            className="h-9 px-2.5 border border-gray-300 rounded-lg text-xs bg-white text-gray-800 focus:outline-none focus:border-[#ed1c24]"
+            className="h-9 px-2.5 border border-gray-200 rounded-[6px] text-xs font-medium bg-white text-gray-800 focus:outline-none focus:border-[#ed1c24] cursor-pointer"
           >
             <option value="All">All Statuses</option>
             {(filterOptions.statuses || []).map((st) => (

@@ -17,7 +17,7 @@ export default function Button({
   const sizeStyles = {
     xs: 'px-2 py-1 text-[11px] font-medium gap-1 min-h-[26px] leading-tight',
     compact: 'px-2 py-1 text-[11px] font-medium gap-1 min-h-[26px] leading-tight',
-    sm: 'px-3 py-1.5 text-[13px] gap-1.5 min-h-[34px]',
+    sm: 'h-9 px-3 text-xs gap-1.5 leading-none',
     md: 'px-4 py-2 text-[14px] gap-2 min-h-[38px]',
     lg: 'px-5 py-2.5 text-[14px] gap-2 min-h-[42px]',
   };

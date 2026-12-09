@@ -397,7 +397,7 @@ export default function AdminTicketDetails() {
                   disabled={isAssigning}
                   value={ticket.assigned_to || ''}
                   onChange={(e) => handleAssignChange(e.target.value)}
-                  className="px-2.5 py-1.5 border border-gray-300 rounded-md text-xs bg-white text-gray-800 font-medium focus:outline-none focus:ring-1 focus:ring-[#ed1c24]"
+                  className="h-9 px-2.5 border border-gray-200 rounded-[6px] text-xs bg-white text-gray-800 font-medium focus:outline-none focus:ring-1 focus:ring-[#ed1c24] cursor-pointer"
                 >
                   <option value="">-- Unassigned --</option>
                   {technicians.map((t) => (

@@ -23,6 +23,7 @@ import {
   UploadCloud,
 } from 'lucide-react';
 import Button from '../ui/Button';
+import Select from '../ui/Select';
 import StatusBadge from '../ui/StatusBadge';
 import PriorityBadge from '../ui/PriorityBadge';
 import AnimatedNumber from '../ui/AnimatedNumber';
@@ -1535,50 +1536,54 @@ export default function TicketDetailDrawer({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-gray-100">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2.5 border-t border-gray-100 items-end">
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                      <label className="block text-[11px] font-semibold text-gray-600 mb-1.5">
                         Priority
                       </label>
-                      <select
+                      <Select
+                        size="sm"
+                        placeholder={null}
                         value={ticket.priority || 'Medium'}
                         onChange={(e) => handlePriorityChange(e.target.value)}
-                        className="w-full px-2.5 py-1.5 border border-gray-300 rounded-md text-xs bg-white text-gray-800 focus:outline-none focus:border-[#ed1c24]"
-                      >
-                        {TICKET_PRIORITIES.map((p) => (
-                          <option key={p.value} value={p.value}>
-                            {p.label}
-                          </option>
-                        ))}
-                      </select>
+                        options={TICKET_PRIORITIES.map((p) => ({
+                          value: p.value,
+                          label: p.label,
+                        }))}
+                        aria-label="Priority"
+                      />
                     </div>
 
                     <div>
-                      <label className="block text-[11px] font-semibold text-gray-600 mb-1">
+                      <label className="block text-[11px] font-semibold text-gray-600 mb-1.5">
                         Assigned Technician
                       </label>
                       {isPwdRequest ? (
-                        <div className="px-2.5 py-1.5 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-800 font-medium">
+                        <div className="h-9 px-2.5 flex items-center rounded-[6px] bg-amber-50 border border-amber-200 text-xs text-amber-800 font-medium">
                           Admin / Super Admin Only
                         </div>
                       ) : (
-                        <div className="flex gap-1.5">
-                          <select
+                        <div className="flex items-center gap-2">
+                          <Select
+                            size="sm"
+                            placeholder={null}
+                            containerClassName="flex-1 min-w-0"
                             value={selectedTechId}
                             onChange={(e) => setSelectedTechId(e.target.value)}
-                            className="flex-1 min-w-0 px-2.5 py-1.5 border border-gray-300 rounded-md text-xs bg-white text-gray-800 focus:outline-none focus:border-[#ed1c24]"
-                          >
-                            <option value="">Unassigned</option>
-                            {technicians.map((tc) => (
-                              <option key={tc.id} value={tc.id}>
-                                {tc.first_name} {tc.last_name}
-                              </option>
-                            ))}
-                          </select>
+                            options={[
+                              { value: '', label: 'Unassigned' },
+                              ...technicians.map((tc) => ({
+                                value: tc.id,
+                                label: `${tc.first_name} ${tc.last_name}`.trim(),
+                              })),
+                            ]}
+                            aria-label="Assigned Technician"
+                          />
                           <Button
                             type="button"
                             variant="secondary"
                             size="sm"
+                            className="shrink-0"
                             disabled={isAssigning || selectedTechId === (ticket.assigned_to || '')}
                             onClick={handleAssignTechnician}
                           >
