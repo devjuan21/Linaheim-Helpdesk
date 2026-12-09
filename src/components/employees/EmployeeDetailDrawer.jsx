@@ -138,8 +138,9 @@ export default function EmployeeDetailDrawer({
   pendingActionId = null,
 }) {
   const { profile: viewerProfile, role: viewerRole } = useAuth();
-  const isSuperAdmin = viewerRole === 'super_admin';
-  const isAdmin = viewerRole === 'admin';
+  const effectiveViewerRole = viewerRole || viewerProfile?.role || null;
+  const isSuperAdmin = effectiveViewerRole === 'super_admin';
+  const isAdmin = effectiveViewerRole === 'admin';
 
   const titleId = useId();
   const drawerRef = useRef(null);
@@ -284,7 +285,7 @@ export default function EmployeeDetailDrawer({
       try {
         const { data: ticketRows, error: ticketLogsErr } = await fetchUserCreatedTicketActivityLogs({
           userId: employeeId,
-          callerRole: viewerRole,
+          callerRole: effectiveViewerRole,
           callerCompanyId: viewerProfile?.company_id ?? null,
         });
         if (ticketLogsErr) {
@@ -311,7 +312,7 @@ export default function EmployeeDetailDrawer({
     } finally {
       if (!silent) setIsLoading(false);
     }
-  }, [isOpen, employeeId, viewerRole, isAdmin, isSuperAdmin, viewerProfile?.company_id]);
+  }, [isOpen, employeeId, effectiveViewerRole, isAdmin, isSuperAdmin, viewerProfile?.company_id]);
 
   useEffect(() => {
     loadEmployeeDetails();
