@@ -502,7 +502,7 @@ export default function AdminEmployeesManagement() {
       </Card>
 
       {/* Directory Table */}
-      <Card noPadding className="bg-white border border-gray-200 rounded-[8px] overflow-visible">
+      <Card noPadding className="bg-white border border-gray-200 rounded-[8px] overflow-hidden">
         {isLoading ? (
           <div className="py-16 text-center text-xs text-gray-500 flex items-center justify-center gap-2">
             <RefreshCw className="w-4 h-4 animate-spin text-[#ed1c24]" aria-hidden="true" />
