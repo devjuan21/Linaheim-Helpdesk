@@ -96,3 +96,24 @@ test('5. All 8 dashboard charts & analytics components animate bars, slices, or 
     assert.match(src, /useEntranceProgress/, `${relPath} must use useEntranceProgress for chart entrance`);
   }
 });
+
+test('6. TicketStatusDonutChart uses compact layout, valid SVG text total, neutral zero ring, and items-start parent grid', () => {
+  const donutSrc = readSrc('src/components/dashboard/TicketStatusDonutChart.jsx');
+  assert.match(donutSrc, /useCountUp/, 'Must animate center total via useCountUp');
+  assert.match(donutSrc, /\{animatedTotal\}/, 'Must render plain text {animatedTotal} inside SVG <text>');
+  const svgTextBlocks = donutSrc.match(/<text\b[^>]*>[\s\S]*?<\/text>/g) || [];
+  for (const block of svgTextBlocks) {
+    assert.doesNotMatch(block, /<AnimatedNumber/, 'Must NOT nest HTML <span> AnimatedNumber inside SVG <text>');
+  }
+  assert.match(donutSrc, /w-\[232px\]\s+h-\[232px\]/, 'Must use enlarged ~232-256px donut container');
+  assert.match(donutSrc, /md:w-\[45%\][\s\S]*md:w-\[55%\]/, 'Must allocate 45% chart and 55% legend');
+  assert.match(donutSrc, /stroke="#E5E7EB"/, 'Must render neutral empty donut ring when total === 0');
+  assert.match(donutSrc, /ANALYTICS_STATUS_CONFIG/, 'Must fall back to all 5 workflow statuses');
+
+  const pieSrc = readSrc('src/components/dashboard/CategoryDistributionPieChart.jsx');
+  assert.match(pieSrc, /w-\[232px\]\s+h-\[232px\]/, 'Category pie must match enlarged ~232-256px chart sizing');
+  assert.match(pieSrc, /md:w-\[45%\][\s\S]*md:w-\[55%\]/, 'Category pie must allocate 45% chart and 55% legend');
+
+  const reportsSrc = readSrc('src/pages/admin/AdminReportsAnalytics.jsx');
+  assert.match(reportsSrc, /grid-cols-1\s+xl:grid-cols-2\s+gap-6\s+items-stretch/, 'Distribution grid must use items-stretch for equal-height containers');
+});

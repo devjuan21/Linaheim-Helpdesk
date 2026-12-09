@@ -2093,6 +2093,8 @@ export function computeReportsAnalytics(
     (a, b) => b.assigned - a.assigned || a.name.localeCompare(b.name)
   );
 
+  const categoryDistribution = computeCategoryDistribution(scopedTickets, { role, companyId });
+
   return {
     kpis: {
       totalVolume,
@@ -2114,6 +2116,7 @@ export function computeReportsAnalytics(
     },
     departmentComparison,
     technicianWorkload,
+    categoryDistribution,
     tickets: scopedTickets,
   };
 }

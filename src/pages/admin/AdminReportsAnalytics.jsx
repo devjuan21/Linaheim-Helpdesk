@@ -108,6 +108,7 @@ export default function AdminReportsAnalytics() {
   const statusDistribution = analytics?.statusDistribution || { total: 0, items: [] };
   const priorityDistribution = analytics?.priorityDistribution || { total: 0, items: [] };
   const technicianWorkload = analytics?.technicianWorkload || [];
+  const categoryDistribution = analytics?.categoryDistribution || null;
   const monthlyTrends = analytics?.monthlyTrends ?? null;
   const activeRangeLabel = analytics?.range?.label || 'Selected Period';
 
@@ -314,13 +315,20 @@ export default function AdminReportsAnalytics() {
             <CategoryDistributionPieChart
               role={effectiveRole}
               companyId={companyId}
+              data={categoryDistribution}
+              rangeLabel={activeRangeLabel}
+              isLoading={isLoading && !analytics}
+              error={error}
+              onRetry={loadAnalytics}
               refreshKey={refreshTick}
+              className="h-full flex flex-col"
             />
           </ErrorBoundary>
           <ErrorBoundary title="Status Distribution Unavailable" message="Unable to render the Ticket Status Donut chart.">
             <TicketStatusDonutChart
               data={statusDistribution}
               isLoading={isLoading && !analytics}
+              className="h-full flex flex-col"
             />
           </ErrorBoundary>
         </div>

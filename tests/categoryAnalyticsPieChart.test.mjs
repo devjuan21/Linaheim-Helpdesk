@@ -200,23 +200,30 @@ test('5. UI Components & Dashboard Integration verification', () => {
   assert.ok(fs.existsSync(chartComponentPath), 'CategoryDistributionPieChart.jsx must exist');
   const chartContent = fs.readFileSync(chartComponentPath, 'utf8');
 
-  // Verifies required UI elements
+  // Verifies required UI elements and removal of independent date controls
   assert.match(chartContent, /Ticket Distribution by Category/, 'Must render title');
   assert.match(
     chartContent,
     /Breakdown of submitted tickets across categories/,
     'Must render subtitle'
   );
-  assert.match(chartContent, /This Week/, 'Must provide This Week filter option');
-  assert.match(chartContent, /Last Week/, 'Must provide Last Week filter option');
-  assert.match(chartContent, /Select Week/, 'Must provide Select Week filter option');
-  assert.match(chartContent, /type="date"/, 'Must provide date input for Select Week');
+  assert.doesNotMatch(chartContent, /This Week/, 'Must NOT render independent This Week filter');
+  assert.doesNotMatch(chartContent, /Last Week/, 'Must NOT render independent Last Week filter');
+  assert.doesNotMatch(chartContent, /Select Week/, 'Must NOT render independent Select Week filter');
+  assert.doesNotMatch(chartContent, /type="date"/, 'Must NOT render independent date picker');
+  assert.doesNotMatch(chartContent, /Active Period:/, 'Must NOT duplicate Active Period bar');
   assert.match(
     chartContent,
-    /No tickets submitted during this week\./,
+    /No tickets submitted during this period\./,
     'Must render standard empty state'
   );
   assert.match(chartContent, /subscribeToTicketChanges/, 'Must listen to real-time ticket changes');
+
+  // Verify Reports & Analytics page passes global date-filtered categoryDistribution and rangeLabel
+  const reportsPagePath = path.join(rootDir, 'src/pages/admin/AdminReportsAnalytics.jsx');
+  const reportsContent = fs.readFileSync(reportsPagePath, 'utf8');
+  assert.match(reportsContent, /data=\{categoryDistribution\}/, 'Reports page must pass global categoryDistribution');
+  assert.match(reportsContent, /rangeLabel=\{activeRangeLabel\}/, 'Reports page must pass global activeRangeLabel');
 
   // Verify Super Admin Dashboard placement
   const superAdminDashboardPath = path.join(
@@ -352,8 +359,8 @@ test('8. Traditional 2D Circular Pie Chart: Solid slices from center, percentage
   // Must position legend beside or below chart with responsive flex
   assert.match(
     chartContent,
-    /flex-col lg:flex-row/,
-    'Must arrange pie chart and legend side-by-side on desktop (flex-row) and stacked on mobile (flex-col)'
+    /flex-col (?:md|lg):flex-row/,
+    'Must arrange pie chart and legend side-by-side on tablet/desktop (flex-row) and stacked on mobile (flex-col)'
   );
 });
 

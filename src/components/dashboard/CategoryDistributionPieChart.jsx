@@ -1,9 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   RotateCcw,
-  ChevronLeft,
-  ChevronRight,
-  Calendar,
   AlertCircle,
 } from 'lucide-react';
 import Card from '../ui/Card';
@@ -86,43 +83,47 @@ function describePieSlice(cx, cy, r, startAngle, endAngle) {
   };
 }
 
+const EMPTY_CATEGORY_DISTRIBUTION = {
+  categories: FIXED_TICKET_CATEGORIES.map((c) => ({
+    ...c,
+    count: 0,
+    percentage: 0,
+  })),
+  totalTickets: 0,
+};
+
 export default function CategoryDistributionPieChart({
   role = 'super_admin',
   companyId = null,
+  data = null,
+  rangeLabel = null,
+  isLoading: controlledLoading = null,
+  error: controlledError = null,
+  onRetry = null,
   refreshKey = null,
   className = '',
   client = supabase,
 }) {
-  const [filterType, setFilterType] = useState('this_week'); // 'this_week' | 'last_week' | 'select_week'
-  const [selectedDate, setSelectedDate] = useState(() => {
-    const today = new Date();
-    return today.toISOString().split('T')[0];
-  });
-  const [offsetWeeks, setOffsetWeeks] = useState(0);
+  const isControlled = data !== null || controlledLoading !== null || controlledError !== null;
 
   // Pre-seed with all 8 fixed categories so the legend is always complete and static
-  const [distribution, setDistribution] = useState(() => ({
-    categories: FIXED_TICKET_CATEGORIES.map((c) => ({
-      ...c,
-      count: 0,
-      percentage: 0,
-    })),
-    totalTickets: 0,
-  }));
-  const [isLoading, setIsLoading] = useState(true);
+  const [distribution, setDistribution] = useState(() => EMPTY_CATEGORY_DISTRIBUTION);
+  const [isLoading, setIsLoading] = useState(!isControlled);
   const [error, setError] = useState(null);
   const [hoveredCategory, setHoveredCategory] = useState(null);
 
-  // Compute active week range based on state (Asia/Manila UTC+8)
+  // Default weekly range for uncontrolled dashboard usage (Asia/Manila UTC+8)
   const weekRange = useMemo(() => {
-    return getWeekDateRange({
-      filterType,
-      selectedDate: filterType === 'select_week' ? selectedDate : null,
-      offsetWeeks: filterType === 'select_week' ? offsetWeeks : 0,
-    });
-  }, [filterType, selectedDate, offsetWeeks]);
+    return getWeekDateRange({ filterType: 'this_week' });
+  }, []);
 
   const loadDistribution = useCallback(async ({ silent = false } = {}) => {
+    if (isControlled) {
+      if (!silent && typeof onRetry === 'function') {
+        onRetry();
+      }
+      return;
+    }
     if (!silent) {
       setIsLoading(true);
       setError(null);
@@ -139,16 +140,7 @@ export default function CategoryDistributionPieChart({
       if (res.error) {
         throw res.error;
       }
-      setDistribution(
-        res.data || {
-          categories: FIXED_TICKET_CATEGORIES.map((c) => ({
-            ...c,
-            count: 0,
-            percentage: 0,
-          })),
-          totalTickets: 0,
-        }
-      );
+      setDistribution(res.data || EMPTY_CATEGORY_DISTRIBUTION);
       if (silent) setError(null);
     } catch (err) {
       console.error('Failed to load category distribution:', err);
@@ -158,15 +150,17 @@ export default function CategoryDistributionPieChart({
     } finally {
       if (!silent) setIsLoading(false);
     }
-  }, [role, companyId, weekRange.startDate, weekRange.endDate, client]);
+  }, [isControlled, onRetry, role, companyId, weekRange.startDate, weekRange.endDate, client]);
 
-  // Initial and range change fetch
+  // Initial and range change fetch (uncontrolled mode only)
   useEffect(() => {
+    if (isControlled) return;
     loadDistribution();
-  }, [loadDistribution, refreshKey]);
+  }, [isControlled, loadDistribution, refreshKey]);
 
-  // Real-time subscription to ticket changes
+  // Real-time subscription to ticket changes (uncontrolled mode only; controlled mode subscribes at page level)
   useEffect(() => {
+    if (isControlled) return undefined;
     const unsubscribe = subscribeToTicketChanges(
       () => {
         loadDistribution({ silent: true });
@@ -177,42 +171,26 @@ export default function CategoryDistributionPieChart({
     return () => {
       if (typeof unsubscribe === 'function') unsubscribe();
     };
-  }, [loadDistribution, client]);
+  }, [isControlled, loadDistribution, client]);
 
-  // Handle filter changes
-  const handleFilterSelect = (type) => {
-    setFilterType(type);
-    if (type !== 'select_week') {
-      setOffsetWeeks(0);
-    }
-  };
-
-  const handlePrevWeek = () => {
-    setOffsetWeeks((prev) => prev - 1);
-  };
-
-  const handleNextWeek = () => {
-    setOffsetWeeks((prev) => prev + 1);
-  };
-
-  const handleDateChange = (e) => {
-    setSelectedDate(e.target.value);
-    setOffsetWeeks(0);
-  };
+  const effectiveDistribution = isControlled ? (data || EMPTY_CATEGORY_DISTRIBUTION) : distribution;
+  const effectiveLoading = controlledLoading !== null ? controlledLoading : isLoading;
+  const effectiveError = controlledError !== null ? controlledError : error;
+  const periodTriggerKey = rangeLabel || weekRange.formattedRange;
 
   const pieProgress = useEntranceProgress({
-    active: !isLoading && !error && (distribution.totalTickets || 0) > 0,
+    active: !effectiveLoading && !effectiveError && (effectiveDistribution.totalTickets || 0) > 0,
     duration: 900,
-    triggerKey: `${weekRange.formattedRange}-${distribution.totalTickets || 0}`,
+    triggerKey: `${periodTriggerKey}-${effectiveDistribution.totalTickets || 0}`,
   });
 
   // Prepare traditional pie slices
   // Only categories with count > 0 receive visible pie slices
   const slices = useMemo(() => {
-    const total = distribution.totalTickets || 0;
-    if (total === 0 || !distribution.categories?.length) return [];
+    const total = effectiveDistribution.totalTickets || 0;
+    if (total === 0 || !effectiveDistribution.categories?.length) return [];
 
-    const nonZeroCategories = distribution.categories.filter((cat) => cat.count > 0);
+    const nonZeroCategories = effectiveDistribution.categories.filter((cat) => cat.count > 0);
     if (!nonZeroCategories.length) return [];
 
     let currentAngle = 0;
@@ -223,7 +201,7 @@ export default function CategoryDistributionPieChart({
       currentAngle = endAngle;
 
       const isHovered = hoveredCategory && hoveredCategory.name === cat.name;
-      const geometry = describePieSlice(160, 160, 120, startAngle, endAngle);
+      const geometry = describePieSlice(160, 160, 140, startAngle, endAngle);
 
       return {
         ...cat,
@@ -233,131 +211,51 @@ export default function CategoryDistributionPieChart({
         isHovered,
       };
     });
-  }, [distribution, hoveredCategory]);
+  }, [effectiveDistribution, hoveredCategory]);
 
-  const headerControls = (
-    <div className="flex flex-col sm:flex-row items-end sm:items-center gap-2">
-      {/* Filter Tabs */}
-      <div className="inline-flex items-center bg-gray-100 p-1 rounded-lg text-xs font-medium text-gray-600">
-        <button
-          type="button"
-          onClick={() => handleFilterSelect('this_week')}
-          className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-            filterType === 'this_week'
-              ? 'bg-white text-gray-900 shadow-xs font-semibold'
-              : 'hover:text-gray-900'
-          }`}
-        >
-          This Week
-        </button>
-        <button
-          type="button"
-          onClick={() => handleFilterSelect('last_week')}
-          className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-            filterType === 'last_week'
-              ? 'bg-white text-gray-900 shadow-xs font-semibold'
-              : 'hover:text-gray-900'
-          }`}
-        >
-          Last Week
-        </button>
-        <button
-          type="button"
-          onClick={() => handleFilterSelect('select_week')}
-          className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
-            filterType === 'select_week'
-              ? 'bg-white text-gray-900 shadow-xs font-semibold'
-              : 'hover:text-gray-900'
-          }`}
-        >
-          Select Week
-        </button>
-      </div>
-
-      {/* Date Range Navigation for Select Week */}
-      {filterType === 'select_week' && (
-        <div className="inline-flex items-center gap-1.5 bg-gray-50 border border-gray-200 px-2 py-1 rounded-lg text-xs">
-          <button
-            type="button"
-            onClick={handlePrevWeek}
-            title="Previous week"
-            aria-label="Previous week"
-            className="p-1 hover:bg-gray-200 rounded text-gray-600 transition cursor-pointer"
-          >
-            <ChevronLeft className="w-3.5 h-3.5" />
-          </button>
-
-          <label className="flex items-center gap-1 cursor-pointer">
-            <Calendar className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={handleDateChange}
-              aria-label="Select week date"
-              className="text-xs bg-transparent border-0 text-gray-700 font-medium focus:ring-0 p-0 cursor-pointer"
-            />
-          </label>
-
-          <button
-            type="button"
-            onClick={handleNextWeek}
-            title="Next week"
-            aria-label="Next week"
-            className="p-1 hover:bg-gray-200 rounded text-gray-600 transition cursor-pointer"
-          >
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+  const headerTotalBadge = (
+    <div className="inline-flex items-center gap-1.5 bg-gray-50 border border-gray-200 px-3 py-1 rounded-lg">
+      <span className="text-xs font-medium text-gray-600">Total Tickets:</span>
+      <span className="text-xs font-bold text-gray-900 tabular-nums">
+        {effectiveLoading ? '...' : (
+          <AnimatedNumber
+            value={effectiveDistribution.totalTickets}
+            triggerKey={periodTriggerKey}
+          />
+        )}
+      </span>
     </div>
   );
 
   return (
     <Card
       title="Ticket Distribution by Category"
-      subtitle="Breakdown of submitted tickets across categories"
-      headerAction={headerControls}
+      subtitle={
+        rangeLabel
+          ? `Breakdown of submitted tickets across categories (${rangeLabel})`
+          : 'Breakdown of submitted tickets across categories'
+      }
+      headerAction={headerTotalBadge}
       className={`relative ${className}`}
     >
-      {/* Active Period & Total Tickets Summary Banner */}
-      <div className="mb-4 pb-3 border-b border-gray-100 flex items-center justify-between flex-wrap gap-2 text-xs">
-        <div className="flex items-center gap-1.5 font-medium text-gray-700">
-          <Calendar className="w-4 h-4 text-gray-400 shrink-0" />
-          <span>Active Period:</span>
-          <span className="font-semibold text-gray-900 bg-gray-100 px-2 py-0.5 rounded">
-            {weekRange.formattedRange}
-          </span>
-          <span className="text-gray-400 text-[11px] ml-1">(Asia/Manila UTC+8)</span>
-        </div>
-
-        {/* Total number of tickets displayed prominently above/near the chart */}
-        <div className="inline-flex items-center gap-1.5 bg-gray-50 border border-gray-200 px-3 py-1 rounded-lg">
-          <span className="text-xs font-medium text-gray-600">Total Tickets:</span>
-          <span className="text-xs font-bold text-gray-900 tabular-nums">
-            {isLoading ? '...' : (
-              <AnimatedNumber
-                value={distribution.totalTickets}
-                triggerKey={weekRange.formattedRange}
-              />
-            )}
-          </span>
-        </div>
-      </div>
-
       {/* Loading State */}
-      {isLoading ? (
+      {effectiveLoading ? (
         <div className="py-16 flex flex-col items-center justify-center gap-3 text-gray-400">
           <div className="w-8 h-8 border-3 border-red-500 border-t-transparent rounded-full animate-spin" />
           <p className="text-xs font-medium text-gray-500">Loading category analytics...</p>
         </div>
-      ) : error ? (
+      ) : effectiveError ? (
         /* Error State */
         <div className="py-12 px-4 flex flex-col items-center justify-center text-center">
           <div className="w-10 h-10 rounded-full bg-red-50 flex items-center justify-center text-red-600 mb-2">
             <AlertCircle className="w-5 h-5" />
           </div>
           <p className="text-sm font-semibold text-gray-900 mb-1">Failed to load analytics</p>
-          <p className="text-xs text-gray-500 max-w-sm mb-4">{error}</p>
+          <p className="text-xs text-gray-500 max-w-sm mb-4">
+            {typeof effectiveError === 'string'
+              ? effectiveError
+              : 'Unable to load category analytics. Please check your connection or try again.'}
+          </p>
           <button
             type="button"
             onClick={loadDistribution}
@@ -369,12 +267,12 @@ export default function CategoryDistributionPieChart({
         </div>
       ) : (
         /* Traditional Pie Chart & Static Fixed Category List Display */
-        <div className="flex flex-col lg:flex-row items-center justify-center lg:justify-around gap-8 pt-2">
-          {/* Circular 2D Pie Chart Container (Left Side) */}
-          <div className="relative shrink-0 flex flex-col items-center justify-center">
+        <div className="flex-1 flex flex-col md:flex-row items-center gap-5 md:gap-6">
+          {/* Circular 2D Pie Chart Container (Left 45%) */}
+          <div className="w-full md:w-[45%] relative shrink-0 flex flex-col items-center justify-center">
             <svg
               viewBox="0 0 320 320"
-              className="w-64 h-64 sm:w-72 sm:h-72 overflow-visible select-none"
+              className="w-[232px] h-[232px] sm:w-[256px] sm:h-[256px] overflow-visible select-none"
               aria-label="Ticket Category Distribution Pie Chart"
               role="img"
             >
@@ -390,7 +288,7 @@ export default function CategoryDistributionPieChart({
                   <circle
                     cx="160"
                     cy="160"
-                    r="120"
+                    r="140"
                     fill="#F8FAFC"
                     stroke="#CBD5E1"
                     strokeWidth="2"
@@ -420,7 +318,7 @@ export default function CategoryDistributionPieChart({
                     slice.startAngle + (slice.endAngle - slice.startAngle) * pieProgress;
                   const animatedGeom =
                     pieProgress < 1
-                      ? describePieSlice(160, 160, 120, slice.startAngle, animatedEndAngle)
+                      ? describePieSlice(160, 160, 140, slice.startAngle, animatedEndAngle)
                       : slice;
 
                   if (slice.isFullCircle && pieProgress >= 1) {
@@ -429,7 +327,7 @@ export default function CategoryDistributionPieChart({
                         <circle
                           cx="160"
                           cy="160"
-                          r="120"
+                          r="140"
                           fill={slice.color}
                           stroke="#FFFFFF"
                           strokeWidth="2"
@@ -489,9 +387,9 @@ export default function CategoryDistributionPieChart({
             </svg>
 
             {/* Empty state caption below pie when zero tickets in period */}
-            {distribution.totalTickets === 0 && (
+            {effectiveDistribution.totalTickets === 0 && (
               <p className="text-xs text-gray-500 text-center mt-2 font-medium">
-                No tickets submitted during this week.
+                No tickets submitted during this period.
               </p>
             )}
 
@@ -509,17 +407,17 @@ export default function CategoryDistributionPieChart({
             )}
           </div>
 
-          {/* Static Fixed Category List (Right Side) - Exactly 8 categories always */}
-          <div className="w-full max-w-md flex flex-col">
-            <div className="flex items-center justify-between mb-3 pb-1 border-b border-gray-100">
-              <h5 className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-                Helpdesk Categories ({distribution.categories.length})
+          {/* Static Fixed Category List (Right 55%) - Exactly 8 categories always */}
+          <div className="w-full md:w-[55%] min-w-0 flex flex-col justify-center">
+            <div className="flex items-center justify-between mb-1.5 pb-1 border-b border-gray-100">
+              <h5 className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                Helpdesk Categories ({effectiveDistribution.categories.length})
               </h5>
-              <span className="text-xs text-gray-400 font-medium">Count & Share</span>
+              <span className="text-[11px] text-gray-400 font-medium">Count & Share</span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
-              {distribution.categories.map((cat) => {
+            <div className="space-y-1">
+              {effectiveDistribution.categories.map((cat) => {
                 const isHovered = hoveredCategory && hoveredCategory.name === cat.name;
                 const hasTickets = cat.count > 0;
                 return (
@@ -527,21 +425,21 @@ export default function CategoryDistributionPieChart({
                     key={cat.name}
                     onMouseEnter={() => hasTickets && setHoveredCategory(cat)}
                     onMouseLeave={() => setHoveredCategory(null)}
-                    className={`flex items-center justify-between px-3 py-2 rounded-lg border transition-all ${
+                    className={`flex items-center justify-between px-2.5 py-1.5 rounded-[5px] border transition-colors ${
                       hasTickets ? 'cursor-pointer' : 'cursor-default'
                     } ${
                       isHovered
-                        ? 'bg-gray-50 border-gray-300 shadow-xs'
-                        : 'bg-white border-gray-100 hover:border-gray-200'
+                        ? 'bg-gray-50 border-gray-300'
+                        : 'bg-white border-gray-200/80 hover:border-gray-300/80'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                    <div className="flex items-center gap-2 min-w-0 pr-2">
                       <span
-                        className="w-3 h-3 rounded-xs shrink-0 shadow-2xs"
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
                         style={{ backgroundColor: cat.color }}
                       />
                       <span
-                        className={`text-xs truncate ${
+                        className={`text-[11px] whitespace-nowrap truncate ${
                           isHovered
                             ? 'font-bold text-gray-900'
                             : hasTickets
@@ -554,23 +452,21 @@ export default function CategoryDistributionPieChart({
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-4 shrink-0">
+                    <div className="flex items-center gap-3 shrink-0">
                       <span
-                        className={`text-xs tabular-nums ${
-                          hasTickets ? 'font-bold text-gray-900' : 'font-normal text-gray-500'
+                        className={`text-[11px] tabular-nums whitespace-nowrap ${
+                          hasTickets ? 'font-semibold text-gray-900' : 'font-normal text-gray-500'
                         }`}
                       >
                         <AnimatedNumber
                           value={cat.count}
-                          triggerKey={weekRange.formattedRange}
+                          triggerKey={periodTriggerKey}
                         />{' '}
                         {cat.count === 1 ? 'ticket' : 'tickets'}
                       </span>
                       <span
-                        className={`text-xs font-bold tabular-nums min-w-[44px] text-right px-1.5 py-0.5 rounded ${
-                          hasTickets
-                            ? 'bg-gray-100 text-gray-900'
-                            : 'bg-gray-50 text-gray-400'
+                        className={`text-[11px] font-semibold tabular-nums w-10 text-right ${
+                          hasTickets ? 'text-gray-900' : 'text-gray-400'
                         }`}
                       >
                         {cat.percentage}%

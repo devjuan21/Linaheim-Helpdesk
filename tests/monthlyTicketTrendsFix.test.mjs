@@ -127,3 +127,30 @@ test('6. Failed Supabase query returns error cleanly without crashing', async ()
   assert.equal(res.data, null);
   assert.ok(res.error instanceof Error);
 });
+
+test('7. MonthlyTicketTrendsLineChart implements multi-series gradient area fills, glow filters, white-bordered markers, and responsive layout', () => {
+  const chartSrc = fs.readFileSync(
+    path.join(rootDir, 'src/components/dashboard/MonthlyTicketTrendsLineChart.jsx'),
+    'utf8'
+  );
+
+  // 4 series including Reopened
+  assert.match(chartSrc, /key:\s*'total'.*color:\s*'#ed1c24'/);
+  assert.match(chartSrc, /key:\s*'inProgress'.*color:\s*'#2563EB'/);
+  assert.match(chartSrc, /key:\s*'resolved'.*color:\s*'#16A34A'/);
+  assert.match(chartSrc, /key:\s*'reopenEvents'.*color:\s*'#D97706'/);
+
+  // Per-series linearGradient & area path
+  assert.match(chartSrc, /<linearGradient[\s\S]*?id=\{`trends-area-gradient-\$\{series\.key\}-\$\{chartInstanceId\}`\}/);
+  assert.match(chartSrc, /stopOpacity=\{0\.22\}/);
+  assert.match(chartSrc, /stopOpacity=\{0\}/);
+  assert.match(chartSrc, /buildAreaPath\(series\.key\)/);
+
+  // Per-series restrained drop shadow & white-bordered markers
+  assert.match(chartSrc, /<feDropShadow/);
+  assert.match(chartSrc, /stroke="#FFFFFF"/);
+
+  // Responsive without horizontal min-w-[640px] overflow and keyboard accessible
+  assert.doesNotMatch(chartSrc, /min-w-\[640px\]/);
+  assert.match(chartSrc, /onFocus=\{\(\) => setHoveredMonthIndex\(idx\)\}/);
+});

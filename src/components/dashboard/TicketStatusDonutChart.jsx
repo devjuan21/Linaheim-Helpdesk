@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
-import { PieChart } from 'lucide-react';
 import Card from '../ui/Card';
-import EmptyState from '../ui/EmptyState';
 import AnimatedNumber from '../ui/AnimatedNumber';
-import { useEntranceProgress } from '../../hooks/useCountUp';
+import { useCountUp, useEntranceProgress } from '../../hooks/useCountUp';
+import { ANALYTICS_STATUS_CONFIG } from '../../services/admin/adminService';
 
 function describeArc(cx, cy, outerR, innerR, startAngle, endAngle) {
   const sweep = endAngle - startAngle;
@@ -44,7 +43,10 @@ export default function TicketStatusDonutChart({
 }) {
   const [hoveredKey, setHoveredKey] = useState(null);
   const total = data?.total || 0;
-  const items = Array.isArray(data?.items) ? data.items : [];
+  const rawItems = Array.isArray(data?.items) && data.items.length > 0
+    ? data.items
+    : ANALYTICS_STATUS_CONFIG.map((cfg) => ({ ...cfg, count: 0, percentage: 0 }));
+  const items = rawItems;
 
   const slices = [];
   if (total > 0) {
@@ -64,6 +66,11 @@ export default function TicketStatusDonutChart({
 
   const hoveredItem = hoveredKey ? items.find((i) => i.key === hoveredKey) : null;
 
+  const animatedTotal = useCountUp(total, {
+    duration: 800,
+    triggerKey: total,
+  });
+
   const progress = useEntranceProgress({
     active: !isLoading && total > 0,
     duration: 900,
@@ -78,21 +85,21 @@ export default function TicketStatusDonutChart({
       data-testid="ticket-status-donut-chart"
     >
       {isLoading ? (
-        <div className="h-[260px] flex items-center justify-center animate-pulse" aria-busy="true">
-          <div className="w-40 h-40 rounded-full border-[18px] border-gray-100" />
+        <div className="flex-1 flex flex-col md:flex-row items-center gap-5 md:gap-6 py-2 animate-pulse" aria-busy="true">
+          <div className="w-full md:w-[45%] flex items-center justify-center shrink-0">
+            <div className="w-[232px] h-[232px] sm:w-[256px] sm:h-[256px] rounded-full border-[32px] border-gray-100" />
+          </div>
+          <div className="w-full md:w-[55%] space-y-1.5">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <div key={n} className="h-8 bg-gray-100 rounded-[5px] w-full" />
+            ))}
+          </div>
         </div>
-      ) : total === 0 ? (
-        <EmptyState
-          icon={PieChart}
-          title="No tickets in selected period"
-          description="Try selecting another date range to view status distribution."
-          className="py-10"
-        />
       ) : (
-        <div className="flex flex-col sm:flex-row items-center gap-6 relative">
-          {hoveredItem && (
-            <div className="pointer-events-none absolute top-0 right-0 z-20 bg-white/95 border border-gray-200 shadow-md rounded-lg px-3 py-2 text-xs">
-              <div className="font-bold text-gray-900 flex items-center gap-1.5">
+        <div className="flex-1 flex flex-col md:flex-row items-center gap-5 md:gap-6 relative">
+          {hoveredItem && total > 0 && (
+            <div className="pointer-events-none absolute top-0 right-0 z-20 bg-white/95 border border-gray-200 shadow-sm rounded-[6px] px-3 py-1.5 text-xs">
+              <div className="font-semibold text-gray-900 flex items-center gap-1.5">
                 <span
                   className="w-2.5 h-2.5 rounded-full inline-block"
                   style={{ backgroundColor: hoveredItem.color }}
@@ -101,99 +108,113 @@ export default function TicketStatusDonutChart({
                 <span>{hoveredItem.label}</span>
               </div>
               <div className="text-gray-600 mt-0.5 tabular-nums">
-                {hoveredItem.count} tickets ({hoveredItem.percentage}%)
+                {hoveredItem.count} {hoveredItem.count === 1 ? 'ticket' : 'tickets'} ({hoveredItem.percentage}%)
               </div>
             </div>
           )}
 
-          <div className="w-48 h-48 shrink-0">
+          {/* Left Column (45%): Enlarged Donut Chart */}
+          <div className="w-full md:w-[45%] shrink-0 flex items-center justify-center">
             <svg
               viewBox="0 0 200 200"
-              className="w-full h-full"
+              className="w-[232px] h-[232px] sm:w-[256px] sm:h-[256px]"
               role="img"
               aria-label={`Ticket status distribution donut chart showing ${total} total tickets`}
             >
-              {slices.map((s) => {
-                const animatedEndAngle = s.startAngle + (s.endAngle - s.startAngle) * progress;
-                const { isFullRing, pathData } = describeArc(100, 100, 86, 54, s.startAngle, animatedEndAngle);
-                const isHovered = hoveredKey === s.key;
-                if (isFullRing) {
+              {total === 0 ? (
+                <circle
+                  cx={100}
+                  cy={100}
+                  r={75}
+                  fill="none"
+                  stroke="#E5E7EB"
+                  strokeWidth={30}
+                />
+              ) : (
+                slices.map((s) => {
+                  const animatedEndAngle = s.startAngle + (s.endAngle - s.startAngle) * progress;
+                  const { isFullRing, pathData } = describeArc(100, 100, 90, 60, s.startAngle, animatedEndAngle);
+                  const isHovered = hoveredKey === s.key;
+                  if (isFullRing) {
+                    return (
+                      <circle
+                        key={s.key}
+                        cx={100}
+                        cy={100}
+                        r={75}
+                        fill="none"
+                        stroke={s.color}
+                        strokeWidth={30}
+                        className="cursor-pointer transition-opacity"
+                        onMouseEnter={() => setHoveredKey(s.key)}
+                        onMouseLeave={() => setHoveredKey(null)}
+                      />
+                    );
+                  }
                   return (
-                    <circle
+                    <path
                       key={s.key}
-                      cx={100}
-                      cy={100}
-                      r={70}
-                      fill="none"
-                      stroke={s.color}
-                      strokeWidth={32}
+                      d={pathData}
+                      fill={s.color}
+                      stroke="#FFFFFF"
+                      strokeWidth={2}
+                      opacity={hoveredKey && !isHovered ? 0.55 : 1}
                       className="cursor-pointer transition-opacity"
                       onMouseEnter={() => setHoveredKey(s.key)}
                       onMouseLeave={() => setHoveredKey(null)}
                     />
                   );
-                }
-                return (
-                  <path
-                    key={s.key}
-                    d={pathData}
-                    fill={s.color}
-                    stroke="#FFFFFF"
-                    strokeWidth={2}
-                    opacity={hoveredKey && !isHovered ? 0.55 : 1}
-                    className="cursor-pointer transition-opacity"
-                    onMouseEnter={() => setHoveredKey(s.key)}
-                    onMouseLeave={() => setHoveredKey(null)}
-                  />
-                );
-              })}
+                })
+              )}
 
-              {/* Center Total */}
+              {/* Center Total (plain text inside SVG <text> for reliable rendering) */}
               <text
                 x={100}
-                y={96}
+                y={95}
                 textAnchor="middle"
-                className="fill-gray-900 text-2xl font-bold"
+                className="fill-gray-900 text-3xl font-bold tabular-nums"
               >
-                <AnimatedNumber value={total} />
+                {animatedTotal}
               </text>
               <text
                 x={100}
-                y={115}
+                y={116}
                 textAnchor="middle"
-                className="fill-gray-500 text-[11px] font-medium"
+                className="fill-gray-500 text-xs font-medium"
               >
                 Total Tickets
               </text>
             </svg>
           </div>
 
-          {/* Status Legend */}
-          <div className="flex-1 w-full space-y-2">
+          {/* Right Column (55%): Thinner 5-Status Breakdown */}
+          <div className="w-full md:w-[55%] min-w-0 flex flex-col justify-center space-y-1.5">
             {items.map((item) => (
               <div
                 key={item.key}
-                onMouseEnter={() => setHoveredKey(item.key)}
+                onMouseEnter={() => total > 0 && setHoveredKey(item.key)}
                 onMouseLeave={() => setHoveredKey(null)}
-                className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg border transition-colors cursor-default ${
-                  hoveredKey === item.key
+                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[5px] border transition-colors cursor-default ${
+                  hoveredKey === item.key && total > 0
                     ? 'bg-gray-50 border-gray-300'
-                    : 'bg-white border-gray-100'
+                    : 'bg-white border-gray-200/80 hover:border-gray-300/80'
                 }`}
               >
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className="w-3 h-3 rounded-full shrink-0"
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
                     style={{ backgroundColor: item.color }}
                     aria-hidden="true"
                   />
-                  <span className="text-xs font-medium text-gray-800 truncate">
+                  <span className="text-[11px] font-medium text-gray-800 whitespace-nowrap truncate">
                     {item.label}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 shrink-0 text-xs tabular-nums">
-                  <span className="font-bold text-gray-900"><AnimatedNumber value={item.count} /></span>
-                  <span className="text-gray-500 w-12 text-right">{item.percentage}%</span>
+                <div className="flex items-center gap-3 shrink-0 text-[11px] tabular-nums">
+                  <span className="font-semibold text-gray-900">
+                    <AnimatedNumber value={item.count} />
+                  </span>
+                  <span className="text-gray-500 font-semibold w-10 text-right">{item.percentage}%</span>
                 </div>
               </div>
             ))}
