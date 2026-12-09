@@ -389,8 +389,9 @@ export async function signInWithClient({ email, password }, client) {
   }
 
   if (
-    typeof client?.supabaseUrl === 'string' &&
-    client.supabaseUrl.includes('placeholder-project.supabase.co')
+    (typeof client?.supabaseUrl === 'string' &&
+      client.supabaseUrl.includes('placeholder-project.supabase.co')) ||
+    client?.supabaseKey === 'placeholder-publishable-key'
   ) {
     const configErr = new Error(
       'Authentication service is not configured for this deployment. Please set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY (or VITE_SUPABASE_ANON_KEY) and redeploy.'

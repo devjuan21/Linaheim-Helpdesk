@@ -2,22 +2,25 @@ import { createClient } from '@supabase/supabase-js';
 
 const cleanEnv = (value) => {
   if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
+  const trimmed = value.trim().replace(/^["']|["']$/g, '').trim();
   return trimmed ? trimmed : undefined;
 };
 
 const readStaticEnv = () => {
+  const hasImportMetaEnv = typeof import.meta !== 'undefined' && Boolean(import.meta.env);
+  const hasProcessEnv = typeof process !== 'undefined' && Boolean(process.env);
+
   const url =
-    cleanEnv(typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SUPABASE_URL : undefined) ||
-    cleanEnv(typeof process !== 'undefined' ? process.env?.VITE_SUPABASE_URL : undefined);
+    cleanEnv(hasImportMetaEnv ? import.meta.env.VITE_SUPABASE_URL : undefined) ||
+    cleanEnv(hasProcessEnv ? process.env.VITE_SUPABASE_URL : undefined);
 
   const publishableKey =
-    cleanEnv(typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY : undefined) ||
-    cleanEnv(typeof process !== 'undefined' ? process.env?.VITE_SUPABASE_PUBLISHABLE_KEY : undefined);
+    cleanEnv(hasImportMetaEnv ? import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY : undefined) ||
+    cleanEnv(hasProcessEnv ? process.env.VITE_SUPABASE_PUBLISHABLE_KEY : undefined);
 
   const anonKey =
-    cleanEnv(typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SUPABASE_ANON_KEY : undefined) ||
-    cleanEnv(typeof process !== 'undefined' ? process.env?.VITE_SUPABASE_ANON_KEY : undefined);
+    cleanEnv(hasImportMetaEnv ? import.meta.env.VITE_SUPABASE_ANON_KEY : undefined) ||
+    cleanEnv(hasProcessEnv ? process.env.VITE_SUPABASE_ANON_KEY : undefined);
 
   return { url, key: publishableKey || anonKey };
 };
