@@ -212,6 +212,19 @@ export function classifyAuthError(authError) {
     code = 'auth_schema_error';
     userMessage =
       'Authentication service encountered a schema error on this account record. Please contact an IT Administrator.';
+  } else if (
+    authError.name === 'AuthRetryableFetchError' ||
+    status === 0 ||
+    lowerMsg.includes('failed to fetch') ||
+    lowerMsg.includes('fetch failed') ||
+    lowerMsg.includes('networkerror') ||
+    lowerMsg.includes('network request failed') ||
+    lowerMsg.includes('load failed') ||
+    lowerMsg.includes('timeout')
+  ) {
+    code = 'network_error';
+    userMessage =
+      'Unable to connect to the authentication service. Please check your connection and try again.';
   }
 
   const normalized = new Error(userMessage);
@@ -375,12 +388,31 @@ export async function signInWithClient({ email, password }, client) {
     return { data: null, error: validationErr };
   }
 
+  if (
+    typeof client?.supabaseUrl === 'string' &&
+    client.supabaseUrl.includes('placeholder-project.supabase.co')
+  ) {
+    const configErr = new Error(
+      'Authentication service is not configured for this deployment. Please set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY (or VITE_SUPABASE_ANON_KEY) and redeploy.'
+    );
+    configErr.code = 'supabase_not_configured';
+    return { data: null, error: configErr };
+  }
+
   const cleanEmail = email.trim().toLowerCase();
 
-  const { data: authData, error: authError } = await client.auth.signInWithPassword({
-    email: cleanEmail,
-    password,
-  });
+  let authData = null;
+  let authError = null;
+  try {
+    const res = await client.auth.signInWithPassword({
+      email: cleanEmail,
+      password,
+    });
+    authData = res?.data ?? null;
+    authError = res?.error ?? null;
+  } catch (err) {
+    return { data: null, error: classifyAuthError(err) };
+  }
 
   if (authError) {
     return { data: null, error: classifyAuthError(authError) };

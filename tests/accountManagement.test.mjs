@@ -887,3 +887,56 @@ test('8. Frontend authCore invokes admin-provision-user Edge Function when funct
   assert.equal(calls[2].body.action, 'delete_user');
 });
 
+test('9. Network/fetch errors and unconfigured Supabase placeholder URLs never surface raw "Failed to fetch" or false credential errors', async () => {
+  // 9a. classifyAuthError handles AuthRetryableFetchError / Failed to fetch
+  const netErr = classifyAuthError({
+    name: 'AuthRetryableFetchError',
+    message: 'Failed to fetch',
+    status: 0,
+  });
+  assert.equal(netErr.code, 'network_error');
+  assert.doesNotMatch(netErr.message, /invalid email or password/i);
+  assert.match(netErr.message, /unable to connect to the authentication service/i);
+
+  // 9b. signInWithClient catches thrown TypeError('Failed to fetch')
+  const throwingClient = {
+    supabaseUrl: 'https://valid-project.supabase.co',
+    auth: {
+      async signInWithPassword() {
+        throw new TypeError('Failed to fetch');
+      },
+    },
+  };
+  const thrownRes = await signInWithClient(
+    { email: 'danica@example.com', password: 'password123' },
+    throwingClient
+  );
+  assert.equal(thrownRes.data, null);
+  assert.equal(thrownRes.error.code, 'network_error');
+  assert.match(thrownRes.error.message, /unable to connect to the authentication service/i);
+
+  // 9c. signInWithClient detects unconfigured placeholder URL
+  const placeholderClient = {
+    supabaseUrl: 'https://placeholder-project.supabase.co',
+    auth: {
+      async signInWithPassword() {
+        throw new Error('Should not be called when placeholder URL is active');
+      },
+    },
+  };
+  const placeholderRes = await signInWithClient(
+    { email: 'danica@example.com', password: 'password123' },
+    placeholderClient
+  );
+  assert.equal(placeholderRes.data, null);
+  assert.equal(placeholderRes.error.code, 'supabase_not_configured');
+  assert.match(placeholderRes.error.message, /VITE_SUPABASE_URL/);
+
+  // 9d. supabase.js supports both VITE_SUPABASE_PUBLISHABLE_KEY and VITE_SUPABASE_ANON_KEY
+  const supabaseSrc = fs.readFileSync(path.join(projectRoot, 'src/utils/supabase.js'), 'utf8');
+  assert.match(supabaseSrc, /VITE_SUPABASE_PUBLISHABLE_KEY/);
+  assert.match(supabaseSrc, /VITE_SUPABASE_ANON_KEY/);
+  assert.match(supabaseSrc, /isSupabaseConfigured/);
+  assert.doesNotMatch(supabaseSrc, /service_role/i);
+});
+
