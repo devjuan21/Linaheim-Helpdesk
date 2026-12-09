@@ -1,10 +1,11 @@
 import React from 'react';
-import { useLocation, Link } from 'react-router-dom';
-import { Menu, Bell } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
+import { Menu } from 'lucide-react';
 import { useHelpdesk } from '../../context/useHelpdesk';
 import { useAuth } from '../../context/useAuth';
 import AccountDropdown from './AccountDropdown';
 import NotificationDropdown from '../notifications/NotificationDropdown';
+import RealtimeStatusBadge from './RealtimeStatusBadge';
 
 const routeTitles = {
   // End User
@@ -72,6 +73,8 @@ export default function Topbar({ onOpenMobileSidebar }) {
     markAsRead,
     markAllAsRead,
     refreshNotifications,
+    openTicketDrawer,
+    realtimeStatus,
   } = useHelpdesk();
   const { role } = useAuth();
 
@@ -116,37 +119,17 @@ export default function Topbar({ onOpenMobileSidebar }) {
 
       {/* Right: Notification icon & Profile button */}
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-        {role === 'it_support' ? (
-          <NotificationDropdown
-            notifications={notifications}
-            unreadCount={unreadNotificationCount}
-            role={role}
-            viewAllPath="/it-support/notifications"
-            onMarkRead={markAsRead}
-            onMarkAllRead={markAllAsRead}
-            onRefresh={refreshNotifications}
-          />
-        ) : (
-          <Link
-            to={getNotificationLink()}
-            className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 active:scale-90 transition-all cursor-pointer relative focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ed1c24]"
-            aria-label={
-              unreadNotificationCount > 0
-                ? `View notifications (${unreadNotificationCount} unread)`
-                : 'View notifications'
-            }
-            title="Notifications"
-          >
-            <Bell className="w-5 h-5" aria-hidden="true" />
-            {unreadNotificationCount > 0 && (
-              <span
-                data-testid="notification-unread-dot"
-                aria-hidden="true"
-                className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#ed1c24]"
-              />
-            )}
-          </Link>
-        )}
+        <RealtimeStatusBadge status={realtimeStatus} />
+        <NotificationDropdown
+          notifications={notifications}
+          unreadCount={unreadNotificationCount}
+          role={role}
+          viewAllPath={getNotificationLink()}
+          onMarkRead={markAsRead}
+          onMarkAllRead={markAllAsRead}
+          onRefresh={refreshNotifications}
+          onOpenTicket={openTicketDrawer}
+        />
 
         {/* Profile Dropdown */}
         <AccountDropdown />

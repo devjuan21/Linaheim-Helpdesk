@@ -16,13 +16,13 @@ const __dirname = path.dirname(__filename);
 const projectRoot = path.resolve(__dirname, '..');
 
 test('1. Maps stored notification event types to distinct categories without guessing from message', () => {
-  assert.equal(getNotificationCategoryMeta('ticket_created').label, 'Ticket Created');
+  assert.equal(getNotificationCategoryMeta('ticket_created').label, 'New Ticket');
   assert.equal(getNotificationCategoryMeta('ticket_assigned').label, 'Ticket Assigned');
-  assert.equal(getNotificationCategoryMeta('ticket_reassigned').label, 'Ticket Reassigned');
-  assert.equal(getNotificationCategoryMeta('status_changed').label, 'Ticket Status Updated');
-  assert.equal(getNotificationCategoryMeta('ticket_resolved').label, 'Ticket Resolved');
+  assert.equal(getNotificationCategoryMeta('ticket_reassigned').label, 'Ticket Assigned');
+  assert.equal(getNotificationCategoryMeta('status_changed').label, 'Ticket Updated');
+  assert.equal(getNotificationCategoryMeta('ticket_resolved').label, 'Resolution Confirmed');
   assert.equal(getNotificationCategoryMeta('resolution_confirmed').label, 'Resolution Confirmed');
-  assert.equal(getNotificationCategoryMeta('ticket_reopened').label, 'Ticket Reopened');
+  assert.equal(getNotificationCategoryMeta('ticket_reopened').label, 'Resolution Rejected / Reopened');
   assert.equal(getNotificationCategoryMeta('reply_received').label, 'New Reply');
   assert.equal(getNotificationCategoryMeta('internal_note').label, 'Internal Work Note');
   assert.equal(getNotificationCategoryMeta('password_reset_request').label, 'Password Reset Request');
@@ -82,13 +82,13 @@ test('3. fetchUserNotifications enriches notifications with genuine ticket metad
   const res = await fetchUserNotifications('u-1', mockClient);
   assert.equal(res.error, null);
   assert.equal(res.notifications.length, 1);
-  assert.equal(res.notifications[0].categoryMeta.label, 'Ticket Created');
+  assert.equal(res.notifications[0].categoryMeta.label, 'New Ticket');
   assert.equal(res.notifications[0].ticket.ticket_number, 'TKT-000011');
   assert.equal(res.notifications[0].ticket.requester_name, 'Danica Mae Lacasa');
   assert.equal(res.notifications[0].is_read, false);
 
   const norm = normalizeNotification(res.notifications[0]);
-  assert.equal(norm.categoryMeta.label, 'Ticket Created');
+  assert.equal(norm.categoryMeta.label, 'New Ticket');
 });
 
 test('4. Shared NotificationItemCard & role pages render category badges without text truncation', () => {

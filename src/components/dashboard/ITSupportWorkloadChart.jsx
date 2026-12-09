@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Users } from 'lucide-react';
 import Card from '../ui/Card';
 import EmptyState from '../ui/EmptyState';
+import AnimatedNumber from '../ui/AnimatedNumber';
+import { useEntranceProgress } from '../../hooks/useCountUp';
 
 export default function ITSupportWorkloadChart({
   technicians = [],
@@ -12,6 +14,11 @@ export default function ITSupportWorkloadChart({
   const items = Array.isArray(technicians) ? technicians : [];
   const maxAssigned = Math.max(...items.map((t) => t.assigned || 0), 1);
   const hoveredTech = hoveredTechId ? items.find((t) => t.id === hoveredTechId) : null;
+  const progress = useEntranceProgress({
+    active: !isLoading && items.length > 0,
+    duration: 850,
+    triggerKey: items.length,
+  });
 
   return (
     <Card
@@ -85,9 +92,9 @@ export default function ITSupportWorkloadChart({
                       )}
                     </div>
                     <div className="flex items-center gap-3 text-xs tabular-nums shrink-0">
-                      <span className="text-gray-700">Assigned: <strong>{tech.assigned}</strong></span>
-                      <span className="text-blue-700">In Progress: <strong>{tech.inProgress}</strong></span>
-                      <span className="text-emerald-700">Resolved: <strong>{tech.resolved}</strong></span>
+                      <span className="text-gray-700">Assigned: <strong><AnimatedNumber value={tech.assigned} /></strong></span>
+                      <span className="text-blue-700">In Progress: <strong><AnimatedNumber value={tech.inProgress} /></strong></span>
+                      <span className="text-emerald-700">Resolved: <strong><AnimatedNumber value={tech.resolved} /></strong></span>
                     </div>
                   </div>
 
@@ -95,20 +102,20 @@ export default function ITSupportWorkloadChart({
                     <div className="w-full h-2 bg-gray-100 rounded-full overflow-hidden">
                       <div
                         className="h-full bg-slate-500 rounded-full transition-all duration-200"
-                        style={{ width: `${assignedPct}%` }}
+                        style={{ width: `${assignedPct * progress}%` }}
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-2">
                       <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
                         <div
                           className="h-full bg-[#2563EB] rounded-full transition-all duration-200"
-                          style={{ width: `${inProgressPct}%` }}
+                          style={{ width: `${inProgressPct * progress}%` }}
                         />
                       </div>
                       <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden">
                         <div
                           className="h-full bg-[#16A34A] rounded-full transition-all duration-200"
-                          style={{ width: `${resolvedPct}%` }}
+                          style={{ width: `${resolvedPct * progress}%` }}
                         />
                       </div>
                     </div>

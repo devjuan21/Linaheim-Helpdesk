@@ -65,7 +65,7 @@ test('3. IT Support notification types and target route resolve cleanly', () => 
 
 test('4. Topbar, NotificationDropdown, and ITSupportNotifications implement required UI & behaviors', () => {
   const topbarSrc = fs.readFileSync(path.join(rootDir, 'src/components/layout/Topbar.jsx'), 'utf8');
-  assert.ok(topbarSrc.includes("role === 'it_support'"));
+  assert.ok(topbarSrc.includes("case 'it_support':"));
   assert.ok(topbarSrc.includes('NotificationDropdown'));
 
   const dropdownSrc = fs.readFileSync(

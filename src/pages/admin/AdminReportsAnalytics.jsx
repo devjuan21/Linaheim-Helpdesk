@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Download, RotateCcw, Calendar, AlertCircle } from 'lucide-react';
 import Card from '../../components/ui/Card';
+import AnimatedNumber from '../../components/ui/AnimatedNumber';
 import Button from '../../components/ui/Button';
 import ErrorBoundary from '../../components/ui/ErrorBoundary';
 import MonthlyTicketTrendsLineChart from '../../components/dashboard/MonthlyTicketTrendsLineChart';
@@ -9,9 +10,10 @@ import TicketStatusDonutChart from '../../components/dashboard/TicketStatusDonut
 import TicketPriorityBarChart from '../../components/dashboard/TicketPriorityBarChart';
 import DepartmentComparisonBarChart from '../../components/dashboard/DepartmentComparisonBarChart';
 import ITSupportWorkloadChart from '../../components/dashboard/ITSupportWorkloadChart';
+import ReturnedTicketAnalyticsCard from '../../components/dashboard/ReturnedTicketAnalyticsCard';
 import { useAuth } from '../../context/useAuth';
 import { fetchReportsAnalyticsData } from '../../services/admin/adminService';
-import { subscribeToTicketChanges } from '../../services/realtimeService';
+import { subscribeToTicketChanges, subscribeToTicketActivity } from '../../services/realtimeService';
 
 const DATE_PRESETS = [
   { id: 'this_week', label: 'This Week' },
@@ -39,9 +41,11 @@ export default function AdminReportsAnalytics() {
   const [error, setError] = useState(null);
   const [refreshTick, setRefreshTick] = useState(0);
 
-  const loadAnalytics = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadAnalytics = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setIsLoading(true);
+      setError(null);
+    }
     try {
       const { data, error: fetchErr } = await fetchReportsAnalyticsData({
         role: effectiveRole,
@@ -52,15 +56,16 @@ export default function AdminReportsAnalytics() {
       });
 
       if (fetchErr) {
-        setError('Failed to load analytics data. Please try again.');
+        if (!silent) setError('Failed to load analytics data. Please try again.');
         return;
       }
 
       setAnalytics(data);
+      if (silent) setError(null);
     } catch {
-      setError('Failed to load analytics data. Please try again.');
+      if (!silent) setError('Failed to load analytics data. Please try again.');
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, [effectiveRole, companyId, preset, customStart, customEnd]);
 
@@ -68,16 +73,21 @@ export default function AdminReportsAnalytics() {
     loadAnalytics();
   }, [loadAnalytics, refreshTick]);
 
-  // Real-time synchronization on any ticket creation, assignment, status change, or resolution confirmation
+  // Real-time synchronization on any ticket creation, assignment, status change, return, or resolution confirmation
   useEffect(() => {
-    const unsubscribe = subscribeToTicketChanges(
-      () => {
-        setRefreshTick((t) => t + 1);
-      },
-      { channelPrefix: `reports-analytics-${effectiveRole}`, debounceMs: 300 }
-    );
-    return () => unsubscribe();
-  }, [effectiveRole]);
+    const refreshSilently = () => loadAnalytics({ silent: true });
+    const unsubTickets = subscribeToTicketChanges(refreshSilently, {
+      channelPrefix: `reports-analytics-${effectiveRole}`,
+      debounceMs: 300,
+    });
+    const unsubActivity = subscribeToTicketActivity(refreshSilently, {
+      debounceMs: 300,
+    });
+    return () => {
+      unsubTickets();
+      unsubActivity();
+    };
+  }, [effectiveRole, loadAnalytics]);
 
   const handleManualRefresh = () => {
     setRefreshTick((t) => t + 1);
@@ -89,7 +99,10 @@ export default function AdminReportsAnalytics() {
     resolutionRate: 0,
     pendingBacklog: 0,
     hardwarePrinterCount: 0,
+    reopenedCount: 0,
+    totalReopenEvents: 0,
   };
+  const reopenedMonthlyTrend = analytics?.reopenedMonthlyTrend || [];
   const tickets = analytics?.tickets || [];
   const departments = analytics?.departmentComparison || [];
   const statusDistribution = analytics?.statusDistribution || { total: 0, items: [] };
@@ -218,7 +231,9 @@ export default function AdminReportsAnalytics() {
             {isLoading && !analytics ? (
               <div className="h-8 w-16 bg-gray-100 rounded animate-pulse" />
             ) : (
-              <div className="text-2xl font-bold text-gray-900 tabular-nums">{kpis.totalVolume}</div>
+              <div className="text-2xl font-bold text-gray-900 tabular-nums">
+                <AnimatedNumber value={kpis.totalVolume} triggerKey={activeRangeLabel} />
+              </div>
             )}
             <span className="text-[11px] text-gray-500 block">All registered requests</span>
           </Card>
@@ -228,9 +243,13 @@ export default function AdminReportsAnalytics() {
             {isLoading && !analytics ? (
               <div className="h-8 w-16 bg-gray-100 rounded animate-pulse" />
             ) : (
-              <div className="text-2xl font-bold text-emerald-600 tabular-nums">{kpis.resolutionRate}%</div>
+              <div className="text-2xl font-bold text-emerald-600 tabular-nums">
+                <AnimatedNumber value={kpis.resolutionRate} suffix="%" triggerKey={activeRangeLabel} />
+              </div>
             )}
-            <span className="text-[11px] text-gray-500 block tabular-nums">{kpis.resolvedCount} resolved</span>
+            <span className="text-[11px] text-gray-500 block tabular-nums">
+              <AnimatedNumber value={kpis.resolvedCount} triggerKey={activeRangeLabel} /> resolved
+            </span>
           </Card>
 
           <Card className="p-4 space-y-1">
@@ -238,7 +257,9 @@ export default function AdminReportsAnalytics() {
             {isLoading && !analytics ? (
               <div className="h-8 w-16 bg-gray-100 rounded animate-pulse" />
             ) : (
-              <div className="text-2xl font-bold text-amber-600 tabular-nums">{kpis.pendingBacklog}</div>
+              <div className="text-2xl font-bold text-amber-600 tabular-nums">
+                <AnimatedNumber value={kpis.pendingBacklog} triggerKey={activeRangeLabel} />
+              </div>
             )}
             <span className="text-[11px] text-gray-500 block">Active or awaiting confirmation</span>
           </Card>
@@ -248,11 +269,26 @@ export default function AdminReportsAnalytics() {
             {isLoading && !analytics ? (
               <div className="h-8 w-16 bg-gray-100 rounded animate-pulse" />
             ) : (
-              <div className="text-2xl font-bold text-purple-600 tabular-nums">{kpis.hardwarePrinterCount}</div>
+              <div className="text-2xl font-bold text-purple-600 tabular-nums">
+                <AnimatedNumber value={kpis.hardwarePrinterCount} triggerKey={activeRangeLabel} />
+              </div>
             )}
             <span className="text-[11px] text-gray-500 block">Peripheral & device incidents</span>
           </Card>
         </div>
+      </section>
+
+      {/* Section 1B — Returned & Reopened Ticket Analytics */}
+      <section aria-label="Returned and Reopened Analytics">
+        <ReturnedTicketAnalyticsCard
+          role={effectiveRole}
+          awaitingReviewCount={kpis.reopenedCount ?? 0}
+          totalReopenEvents={kpis.totalReopenEvents ?? 0}
+          resolvedCount={kpis.resolvedCount ?? 0}
+          monthlyTrend={reopenedMonthlyTrend}
+          periodLabel={activeRangeLabel}
+          isLoading={isLoading && !analytics}
+        />
       </section>
 
       {/* Section 2 — Main Trends (Full-width Line Chart) */}

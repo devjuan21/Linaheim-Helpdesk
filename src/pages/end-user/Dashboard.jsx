@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   Ticket,
   Clock,
@@ -16,6 +16,7 @@ import {
   Activity,
 } from 'lucide-react';
 import Card from '../../components/ui/Card';
+import AnimatedNumber from '../../components/ui/AnimatedNumber';
 import EmptyState from '../../components/ui/EmptyState';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
@@ -26,8 +27,10 @@ import { useHelpdesk } from '../../context/useHelpdesk';
 import { useToast } from '../../context/useToast';
 import {
   confirmTicketResolution,
+  rejectTicketResolution,
   reopenTicket as reopenTicketService,
 } from '../../services/ticketService';
+import TicketDetailDrawer from '../../components/tickets/TicketDetailDrawer';
 
 function formatDashboardTimestamp(value) {
   if (!value) return '—';
@@ -42,9 +45,17 @@ function formatDashboardTimestamp(value) {
 }
 
 export default function Dashboard() {
-  const navigate = useNavigate();
-  const { metrics, tickets, resolveTicket, reopenTicket, refreshUserTickets, userProfile } = useHelpdesk();
+  const {
+    metrics,
+    tickets,
+    resolveTicket,
+    reopenTicket,
+    returnTicketForReview,
+    refreshUserTickets,
+    userProfile,
+  } = useHelpdesk();
   const { toast } = useToast();
+  const [selectedTicketId, setSelectedTicketId] = useState(null);
 
   const firstName = useMemo(() => {
     const rawName = userProfile?.fullName || userProfile?.full_name || userProfile?.name || '';
@@ -100,22 +111,27 @@ export default function Dashboard() {
     setIsProcessingAction(true);
     setReopenError(null);
     try {
-      await reopenTicketService(
+      const actorOpts = {
+        callerId: userProfile?.id,
+        callerRole: 'end_user',
+        actorName: userProfile?.fullName || userProfile?.name || 'End User',
+      };
+
+      const res = await rejectTicketResolution(
         selectedTicketForReopen.uuid || selectedTicketForReopen.id,
         reopenReason,
-        {
-          callerId: profile?.id,
-          callerRole: role,
-          actorName: profile?.fullName || profile?.name || 'End User',
-        }
+        actorOpts
       );
-      reopenTicket(selectedTicketForReopen.id, reopenReason);
+      if (typeof returnTicketForReview === 'function') {
+        returnTicketForReview(selectedTicketForReopen.id, reopenReason);
+      }
       if (typeof refreshUserTickets === 'function') {
         await refreshUserTickets();
       }
       toast.info(
-        `Ticket ${selectedTicketForReopen.ticket_number || selectedTicketForReopen.id} has been reopened and returned to the IT Support queue.`,
-        3500
+        res.message ||
+          `Ticket ${selectedTicketForReopen.ticket_number || selectedTicketForReopen.id} has been reopened and returned to Administration for review and reassignment.`,
+        4000
       );
       setIsReopenModalOpen(false);
       setSelectedTicketForReopen(null);
@@ -260,7 +276,16 @@ export default function Dashboard() {
             return (
               <div
                 key={ticket.id}
-                className="bg-white rounded-[8px] border-2 border-emerald-200 p-5 shadow-xs relative overflow-hidden"
+                role="button"
+                tabIndex={0}
+                onClick={() => setSelectedTicketId(ticket.uuid || ticket.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setSelectedTicketId(ticket.uuid || ticket.id);
+                  }
+                }}
+                className="bg-white rounded-[8px] border-2 border-emerald-200 hover:border-emerald-300 p-5 shadow-xs relative overflow-hidden transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ed1c24]"
               >
                 <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                   <div className="flex items-start gap-3.5">
@@ -286,19 +311,12 @@ export default function Dashboard() {
                   </div>
 
                   <div className="flex items-center gap-2 self-stretch md:self-auto justify-end pt-2 md:pt-0 border-t md:border-t-0 border-gray-100">
-                    <Link
-                      to={`/my-tickets/${ticket.id}`}
-                      className="px-3 py-1.5 text-xs text-gray-600 hover:text-gray-900 border border-gray-300 rounded-lg hover:bg-gray-50 font-medium inline-flex items-center gap-1.5 transition-colors"
-                    >
-                      <span>View Details</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </Link>
-
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         setSelectedTicketForReopen(ticket);
                         setReopenReason('');
                         setReopenError(null);
@@ -315,7 +333,10 @@ export default function Dashboard() {
                       type="button"
                       variant="primary"
                       size="sm"
-                      onClick={() => setSelectedTicketForConfirm(ticket)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedTicketForConfirm(ticket);
+                      }}
                       disabled={isProcessingAction}
                       className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs"
                       aria-label="Confirm Resolved"
@@ -355,7 +376,7 @@ export default function Dashboard() {
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-[26px] font-bold text-[#111827] tabular-nums leading-none tracking-tight">
-                    {card.count}
+                    <AnimatedNumber value={card.count} />
                   </span>
                   <ArrowRight className="w-3.5 h-3.5 text-gray-300 group-hover:text-[#ed1c24] transition-colors shrink-0" />
                 </div>
@@ -407,15 +428,21 @@ export default function Dashboard() {
                     <th className="py-2.5 px-4 whitespace-nowrap">Category</th>
                     <th className="py-2.5 px-4 whitespace-nowrap">Status</th>
                     <th className="py-2.5 px-4 whitespace-nowrap">Last Updated</th>
-                    <th className="py-2.5 px-4 text-right whitespace-nowrap">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 text-sm">
                   {recentTickets.map((ticket) => (
                     <tr
                       key={ticket.id}
-                      onClick={() => navigate(`/my-tickets/${ticket.id}`)}
-                      className="hover:bg-gray-50/80 transition-colors cursor-pointer"
+                      tabIndex={0}
+                      onClick={() => setSelectedTicketId(ticket.uuid || ticket.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedTicketId(ticket.uuid || ticket.id);
+                        }
+                      }}
+                      className="hover:bg-gray-50/80 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ed1c24] focus:bg-red-50/40"
                     >
                       <td className="py-2.5 px-4 font-mono text-xs font-semibold text-gray-800 whitespace-nowrap">
                         {ticket.ticket_number || ticket.id}
@@ -432,15 +459,6 @@ export default function Dashboard() {
                       <td className="py-2.5 px-4 text-xs text-[#6b7280] tabular-nums whitespace-nowrap">
                         {formatDashboardTimestamp(ticket.updatedAt || ticket.createdAt)}
                       </td>
-                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                        <Link
-                          to={`/my-tickets/${ticket.id}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="text-xs font-semibold text-[#ed1c24] hover:text-[#c1121f] hover:underline"
-                        >
-                          View Details
-                        </Link>
-                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -450,10 +468,18 @@ export default function Dashboard() {
             {/* Mobile Card List */}
             <div className="md:hidden divide-y divide-gray-100">
               {recentTickets.map((ticket) => (
-                <Link
+                <div
                   key={ticket.id}
-                  to={`/my-tickets/${ticket.id}`}
-                  className="block px-4 py-3 hover:bg-gray-50 transition-colors"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelectedTicketId(ticket.uuid || ticket.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedTicketId(ticket.uuid || ticket.id);
+                    }
+                  }}
+                  className="block px-4 py-3 hover:bg-gray-50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ed1c24]"
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <span className="font-mono text-xs font-semibold text-gray-800">
@@ -468,7 +494,7 @@ export default function Dashboard() {
                     <span>{ticket.category || 'General'}</span>
                     <span className="tabular-nums">{formatDashboardTimestamp(ticket.updatedAt || ticket.createdAt)}</span>
                   </div>
-                </Link>
+                </div>
               ))}
             </div>
           </>
@@ -674,6 +700,13 @@ export default function Dashboard() {
           </div>
         )}
       </Modal>
+
+      <TicketDetailDrawer
+        isOpen={Boolean(selectedTicketId)}
+        ticketId={selectedTicketId}
+        onClose={() => setSelectedTicketId(null)}
+        onTicketUpdated={() => refreshUserTickets && refreshUserTickets()}
+      />
     </div>
   );
 }

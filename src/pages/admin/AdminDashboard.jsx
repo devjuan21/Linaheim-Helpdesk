@@ -9,12 +9,15 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import Card from '../../components/ui/Card';
+import AnimatedNumber from '../../components/ui/AnimatedNumber';
 import PriorityBadge from '../../components/ui/PriorityBadge';
 import { fetchDashboardMetrics, fetchAdminTickets, fetchITSupportTeam } from '../../services/admin/adminService';
 import { useAuth } from '../../context/useAuth';
 import MonthlyTicketOverviewChart from '../../components/dashboard/MonthlyTicketOverviewChart';
 import CategoryDistributionPieChart from '../../components/dashboard/CategoryDistributionPieChart';
-import { subscribeToTicketChanges } from '../../services/realtimeService';
+import ReturnedTicketAnalyticsCard from '../../components/dashboard/ReturnedTicketAnalyticsCard';
+import { subscribeToTicketChanges, subscribeToTicketActivity } from '../../services/realtimeService';
+import TicketDetailDrawer from '../../components/tickets/TicketDetailDrawer';
 
 export default function AdminDashboard() {
   const { profile } = useAuth();
@@ -22,11 +25,13 @@ export default function AdminDashboard() {
   const [incomingTickets, setIncomingTickets] = useState([]);
   const [itSupportStaff, setItSupportStaff] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [selectedTicketId, setSelectedTicketId] = useState(null);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
-    async function loadData() {
-      setIsLoading(true);
+    async function loadData({ silent = false } = {}) {
+      if (!silent) setIsLoading(true);
       try {
         const [metricData, ticketRes, staffRes] = await Promise.all([
           fetchDashboardMetrics('admin', profile?.company_id),
@@ -39,31 +44,38 @@ export default function AdminDashboard() {
           setIncomingTickets((ticketRes.data || []).slice(0, 6));
           const scopedStaff = profile?.company_id
             ? (staffRes.data || []).filter(
-                (s) => String(s.company_id ?? s.companyId ?? '') === String(profile.company_id)
-              )
+              (s) => String(s.company_id ?? s.companyId ?? '') === String(profile.company_id)
+            )
             : staffRes.data || [];
           setItSupportStaff(scopedStaff.slice(0, 5));
         }
       } finally {
-        if (isMounted) setIsLoading(false);
+        if (isMounted && !silent) setIsLoading(false);
       }
     }
 
     loadData();
 
-    // Real-time synchronization when tickets change in Supabase
+    // Real-time synchronization when tickets or return/reopen activities change in Supabase
     const unsubscribe = subscribeToTicketChanges(
       () => {
-        if (isMounted) loadData();
+        if (isMounted) loadData({ silent: true });
       },
       { channelPrefix: 'admin-dashboard' }
+    );
+    const unsubscribeActivity = subscribeToTicketActivity(
+      () => {
+        if (isMounted) loadData({ silent: true });
+      },
+      { debounceMs: 250 }
     );
 
     return () => {
       isMounted = false;
       unsubscribe();
+      unsubscribeActivity();
     };
-  }, [profile?.company_id]);
+  }, [profile?.company_id, refreshTick]);
 
   const stats = [
     {
@@ -149,7 +161,7 @@ export default function AdminDashboard() {
                   {/* Bottom Row: Left-Aligned Number on Identical Vertical Baseline */}
                   <div className="mt-auto pt-2 flex items-baseline justify-start w-full">
                     <div className="text-2xl font-bold text-gray-900 group-hover:text-blue-600 transition-colors leading-none tracking-tight tabular-nums">
-                      {isLoading ? '...' : s.value}
+                      {isLoading ? '...' : <AnimatedNumber value={s.value} />}
                     </div>
                   </div>
                 </div>
@@ -158,6 +170,16 @@ export default function AdminDashboard() {
           );
         })}
       </div>
+
+      {/* Reopened Ticket Analytics */}
+      <ReturnedTicketAnalyticsCard
+        role="admin"
+        awaitingReviewCount={metrics?.reopened ?? 0}
+        totalReopenEvents={metrics?.totalReopenEvents ?? 0}
+        resolvedCount={metrics?.resolved ?? 0}
+        monthlyTrend={metrics?.reopenedMonthlyTrend ?? []}
+        isLoading={isLoading}
+      />
 
       {/* Monthly Ticket Overview Grouped Bar Chart */}
       <MonthlyTicketOverviewChart
@@ -199,19 +221,29 @@ export default function AdminDashboard() {
                     <th className="py-2.5 px-3">Subject</th>
                     <th className="py-2.5 px-3">Priority</th>
                     <th className="py-2.5 px-3">Department</th>
-                    <th className="py-2.5 px-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {incomingTickets.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-gray-400">
+                      <td colSpan={4} className="py-8 text-center text-gray-400">
                         No tickets available.
                       </td>
                     </tr>
                   ) : (
                     incomingTickets.map((t) => (
-                      <tr key={t.id} className="hover:bg-gray-50/70">
+                      <tr
+                        key={t.id}
+                        tabIndex={0}
+                        onClick={() => setSelectedTicketId(t.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedTicketId(t.id);
+                          }
+                        }}
+                        className="hover:bg-gray-50/70 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ed1c24] focus:bg-red-50/40"
+                      >
                         <td className="py-3 px-3 font-mono font-semibold text-gray-800">
                           {t.ticket_number || t.id.slice(0, 8)}
                         </td>
@@ -223,14 +255,6 @@ export default function AdminDashboard() {
                         </td>
                         <td className="py-3 px-3 text-gray-600">
                           {t.departments?.name || 'General'}
-                        </td>
-                        <td className="py-3 px-3 text-right">
-                          <Link
-                            to={`/admin/tickets/${t.id}`}
-                            className="text-xs font-semibold text-[#ed1c24] hover:underline"
-                          >
-                            Assign IT
-                          </Link>
                         </td>
                       </tr>
                     ))
@@ -281,6 +305,13 @@ export default function AdminDashboard() {
           </Card>
         </div>
       </div>
+
+      <TicketDetailDrawer
+        isOpen={Boolean(selectedTicketId)}
+        ticketId={selectedTicketId}
+        onClose={() => setSelectedTicketId(null)}
+        onTicketUpdated={() => setRefreshTick((k) => k + 1)}
+      />
     </div>
   );
 }

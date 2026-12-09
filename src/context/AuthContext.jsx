@@ -1,6 +1,7 @@
 import React, { createContext, useState, useEffect, useCallback } from 'react';
 import { supabase } from '../utils/supabase';
 import { fetchUserProfile, signIn as apiSignIn, signOut as apiSignOut, getRoleHomePath } from '../services/authService';
+import { reconnectRealtimeHub, resetRealtimeHub } from '../services/realtimeService';
 
 export { getRoleHomePath };
 
@@ -70,10 +71,14 @@ export function AuthProvider({ children }) {
       setUser(newSession?.user || null);
 
       if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+        // Keeps the Realtime JWT current and retries only channels that are NOT connected.
+        // (supabase-js emits SIGNED_IN on every tab refocus; healthy channels must be left alone.)
+        reconnectRealtimeHub(newSession?.access_token || null);
         if (newSession?.user?.id) {
           await refreshProfile(newSession.user.id);
         }
       } else if (event === 'SIGNED_OUT') {
+        resetRealtimeHub();
         setProfile(null);
       }
 

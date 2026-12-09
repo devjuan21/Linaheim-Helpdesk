@@ -29,54 +29,63 @@ import { useHelpdesk } from '../../context/useHelpdesk';
 import { useToast } from '../../context/useToast';
 import {
   confirmTicketResolution,
+  rejectTicketResolution,
   reopenTicket as reopenTicketService,
   sendPublicMessage,
   fetchEndUserTicketById,
   normalizeDatabaseTicket,
+  fetchTicketAttachments,
 } from '../../services/ticketService';
-import { subscribeToTicketChanges } from '../../services/realtimeService';
+import { subscribeToTicketStream, isUuid } from '../../services/realtimeService';
 import TicketAttachmentsSection from '../../components/tickets/TicketAttachmentsSection';
+import NoteAttachmentsList from '../../components/tickets/NoteAttachmentsList';
 
 export default function TicketDetails() {
   const { ticketId, id } = useParams();
   const currentTicketId = ticketId || id;
-  const { tickets, addTicketReply, resolveTicket, reopenTicket, refreshUserTickets, userProfile } = useHelpdesk();
+  const {
+    tickets,
+    addTicketReply,
+    resolveTicket,
+    reopenTicket,
+    returnTicketForReview,
+    refreshUserTickets,
+    userProfile,
+  } = useHelpdesk();
   const { toast } = useToast();
 
   const [liveTicket, setLiveTicket] = useState(null);
+  const [ticketAttachments, setTicketAttachments] = useState([]);
   const [isLoadingTicket, setIsLoadingTicket] = useState(true);
 
-  const loadLiveTicket = useCallback(async () => {
-    if (!currentTicketId) {
-      setIsLoadingTicket(false);
-      return;
-    }
-    setIsLoadingTicket(true);
-    try {
-      const { data } = await fetchEndUserTicketById(currentTicketId, {
-        callerId: userProfile?.id || null,
-      });
-      if (data) {
-        setLiveTicket(normalizeDatabaseTicket(data));
+  const loadLiveTicket = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!currentTicketId) {
+        if (!silent) setIsLoadingTicket(false);
+        return;
       }
-    } finally {
-      setIsLoadingTicket(false);
-    }
-  }, [currentTicketId, userProfile?.id]);
+      if (!silent) setIsLoadingTicket(true);
+      try {
+        const [{ data }, attRes] = await Promise.all([
+          fetchEndUserTicketById(currentTicketId, {
+            callerId: userProfile?.id || null,
+          }),
+          fetchTicketAttachments(currentTicketId),
+        ]);
+        if (data) {
+          setLiveTicket(normalizeDatabaseTicket(data));
+        }
+        setTicketAttachments(attRes?.attachments || []);
+      } finally {
+        if (!silent) setIsLoadingTicket(false);
+      }
+    },
+    [currentTicketId, userProfile?.id]
+  );
 
   useEffect(() => {
     loadLiveTicket();
   }, [loadLiveTicket]);
-
-  useEffect(() => {
-    const unsubscribe = subscribeToTicketChanges(
-      () => {
-        loadLiveTicket();
-      },
-      { channelPrefix: `enduser-ticket-${currentTicketId || 'detail'}`, debounceMs: 300 }
-    );
-    return () => unsubscribe();
-  }, [loadLiveTicket, currentTicketId]);
 
   const contextTicket = tickets.find(
     (t) =>
@@ -84,6 +93,20 @@ export default function TicketDetails() {
       t.uuid === currentTicketId ||
       t.ticket_number === currentTicketId
   );
+
+  // Live updates are keyed by the ticket PRIMARY KEY (uuid). The route may carry a ticket NUMBER
+  // (e.g. /my-tickets/TKT-000014); subscribing with that value is rejected by Realtime, so resolve the uuid first.
+  const realtimeTicketUuid = isUuid(currentTicketId)
+    ? currentTicketId
+    : liveTicket?.uuid || contextTicket?.uuid || null;
+
+  useEffect(() => {
+    if (!realtimeTicketUuid) return undefined;
+    const unsubscribe = subscribeToTicketStream(realtimeTicketUuid, () => {
+      loadLiveTicket({ silent: true });
+    });
+    return () => unsubscribe();
+  }, [loadLiveTicket, realtimeTicketUuid]);
 
   // Prefer live Supabase record (has latest resolved_at, assignee, resolutionSummary), fall back to context
   const ticket = liveTicket || contextTicket;
@@ -187,26 +210,42 @@ export default function TicketDetails() {
     setReopenError(null);
     setIsActionProcessing(true);
     try {
-      const res = await reopenTicketService(
+      const actorOpts = {
+        callerId: userProfile?.id,
+        callerRole: 'end_user',
+        actorName: userProfile?.fullName || userProfile?.name || 'Requester',
+      };
+
+      const res = await rejectTicketResolution(
         ticket.uuid || ticket.id,
         reopenReason,
-        {
-          callerId: userProfile?.id,
-          callerRole: 'end_user',
-          actorName: userProfile?.fullName || userProfile?.name || 'Requester',
-        }
+        actorOpts
       );
-      reopenTicket(ticket.id, reopenReason);
+      if (typeof returnTicketForReview === 'function') {
+        returnTicketForReview(ticket.id, reopenReason);
+      }
       setLiveTicket((prev) =>
-        prev ? { ...prev, status: 'In Progress', confirmed_at: null } : prev
+        prev
+          ? {
+              ...prev,
+              status: 'Reopened',
+              assigned_to: null,
+              return_reason: reopenReason,
+              confirmed_at: null,
+            }
+          : prev
       );
       if (typeof refreshUserTickets === 'function') {
         await refreshUserTickets();
       }
-      await loadLiveTicket();
+      await loadLiveTicket({ silent: true });
       setIsReopenModalOpen(false);
       setReopenReason('');
-      toast.info(res.message || 'Resolution rejected. Ticket returned to In Progress.', 3500);
+      toast.info(
+        res.message ||
+          'Ticket reopened and returned to Administration for review and reassignment.',
+        4000
+      );
     } catch (err) {
       setReopenError(err.message);
     } finally {
@@ -402,7 +441,7 @@ export default function TicketDetails() {
           </Card>
 
           {/* Resolution Information (Displayed if available or status indicates resolution) */}
-          {(ticket.status === 'Pending Resolution' || ticket.status === 'Resolved' || ticket.status === 'Closed' || ticket.resolutionSummary) && (
+          {(ticket.status === 'Pending Resolution' || ticket.status === 'Resolved' || ticket.status === 'Closed') && (
             <Card title="Resolution Summary">
               <div className="space-y-3 text-sm">
                 <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-[8px]">
@@ -414,6 +453,22 @@ export default function TicketDetails() {
                     {ticket.resolutionSummary ||
                       'This ticket has been marked as resolved by technical support personnel. Please review the results and confirm resolution or reopen if needed.'}
                   </p>
+                  {(() => {
+                    const rawMsgs = ticket.conversation || ticket.messages || [];
+                    const latestResMsg = [...rawMsgs]
+                      .reverse()
+                      .find(
+                        (m) =>
+                          !m.isInternal &&
+                          !m.internal &&
+                          typeof (m.text || m.content || m.body || '') === 'string' &&
+                          (m.text || m.content || m.body || '').startsWith('Resolution Summary:')
+                      );
+                    const resAtts = latestResMsg?.id
+                      ? ticketAttachments.filter((a) => a.message_id === latestResMsg.id)
+                      : [];
+                    return resAtts.length > 0 ? <NoteAttachmentsList attachments={resAtts} /> : null;
+                  })()}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-gray-600 pt-1">
@@ -435,7 +490,7 @@ export default function TicketDetails() {
           )}
 
           {/* Dedicated Attachments Section */}
-          <TicketAttachmentsSection ticketId={ticket.uuid || ticket.id} />
+          <TicketAttachmentsSection ticketId={ticket.uuid || ticket.id} ticketOnly={true} />
 
           {/* Public Conversation Section */}
           <Card
@@ -502,6 +557,11 @@ export default function TicketDetails() {
                             <p className="text-gray-800 leading-relaxed whitespace-pre-wrap">
                               {text}
                             </p>
+                            {msg.id && (
+                              <NoteAttachmentsList
+                                attachments={ticketAttachments.filter((a) => a.message_id === msg.id)}
+                              />
+                            )}
                           </div>
                         );
                       })}

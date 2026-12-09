@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Building2 } from 'lucide-react';
 import Card from '../ui/Card';
 import EmptyState from '../ui/EmptyState';
+import AnimatedNumber from '../ui/AnimatedNumber';
+import { useEntranceProgress } from '../../hooks/useCountUp';
 
 export default function DepartmentComparisonBarChart({
   departments = [],
@@ -12,6 +14,11 @@ export default function DepartmentComparisonBarChart({
   const items = Array.isArray(departments) ? departments : [];
   const maxCount = Math.max(...items.map((d) => d.count || 0), 1);
   const hoveredItem = hoveredName ? items.find((d) => d.name === hoveredName) : null;
+  const progress = useEntranceProgress({
+    active: !isLoading && items.length > 0,
+    duration: 850,
+    triggerKey: items.length,
+  });
 
   return (
     <Card
@@ -59,7 +66,7 @@ export default function DepartmentComparisonBarChart({
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-medium text-gray-800 truncate">{dept.name}</span>
                     <span className="font-bold text-gray-900 tabular-nums shrink-0">
-                      {dept.count}{' '}
+                      <AnimatedNumber value={dept.count} />{' '}
                       <span className="font-normal text-gray-500">({dept.percentage}%)</span>
                     </span>
                   </div>
@@ -67,7 +74,7 @@ export default function DepartmentComparisonBarChart({
                     <div
                       className="h-full rounded-full transition-all duration-200"
                       style={{
-                        width: `${widthPct}%`,
+                        width: `${widthPct * progress}%`,
                         backgroundColor: isHovered ? '#C1121F' : '#ED1C24',
                       }}
                     />

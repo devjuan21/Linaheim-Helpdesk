@@ -107,19 +107,21 @@ export const TICKET_STATUSES = [
 ];
 
 export const ATTACHMENT_CONFIG = {
-  maxFileSize: 10 * 1024 * 1024, // 10 MB per file limit
+  maxFileSize: 10 * 1024 * 1024, // 10 MB per file limit (matches ticket-attachments bucket)
   maxFileSizeLabel: '10 MB',
   supportedExtensions: [
     'png',
     'jpg',
     'jpeg',
+    'gif',
+    'webp',
     'pdf',
     'doc',
     'docx',
     'xls',
     'xlsx',
     'txt',
-    'zip',
+    'csv',
   ],
-  acceptMimeString: '.png,.jpg,.jpeg,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip',
+  acceptMimeString: '.png,.jpg,.jpeg,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv',
 };

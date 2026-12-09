@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { RotateCcw, ChevronLeft, ChevronRight, AlertCircle, BarChart3 } from 'lucide-react';
 import Card from '../ui/Card';
+import AnimatedNumber from '../ui/AnimatedNumber';
+import { useEntranceProgress } from '../../hooks/useCountUp';
 import { fetchMonthlyTicketMetrics, calculateYAxisScale } from '../../services/admin/adminService';
 import { subscribeToTicketChanges } from '../../services/realtimeService';
 import { supabase } from '../../utils/supabase';
@@ -53,10 +55,12 @@ export default function MonthlyTicketTrendsLineChart({
   const [standaloneError, setStandaloneError] = useState(null);
   const [hoveredMonthIndex, setHoveredMonthIndex] = useState(null);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async ({ silent = false } = {}) => {
     if (isControlled) return;
-    setStandaloneLoading(true);
-    setStandaloneError(null);
+    if (!silent) {
+      setStandaloneLoading(true);
+      setStandaloneError(null);
+    }
     try {
       const res = await fetchMonthlyTicketMetrics(
         { role, companyId, year },
@@ -64,17 +68,22 @@ export default function MonthlyTicketTrendsLineChart({
       );
       if (!res || res.error || !Array.isArray(res.data)) {
         console.error('MonthlyTicketTrendsLineChart fetch failed:', res?.error || 'Invalid response');
-        setStandaloneData([]);
-        setStandaloneError('Unable to load monthly ticket trends. Please try again.');
+        if (!silent) {
+          setStandaloneData([]);
+          setStandaloneError('Unable to load monthly ticket trends. Please try again.');
+        }
         return;
       }
       setStandaloneData(normalizeMonthlyTrendPoints(res.data));
+      if (silent) setStandaloneError(null);
     } catch (err) {
       console.error('MonthlyTicketTrendsLineChart unexpected error:', err);
-      setStandaloneData([]);
-      setStandaloneError('Unable to load monthly ticket trends. Please try again.');
+      if (!silent) {
+        setStandaloneData([]);
+        setStandaloneError('Unable to load monthly ticket trends. Please try again.');
+      }
     } finally {
-      setStandaloneLoading(false);
+      if (!silent) setStandaloneLoading(false);
     }
   }, [isControlled, role, companyId, year, client]);
 
@@ -88,7 +97,7 @@ export default function MonthlyTicketTrendsLineChart({
     if (isControlled) return undefined;
     const unsubscribe = subscribeToTicketChanges(
       () => {
-        loadData();
+        loadData({ silent: true });
       },
       { channelPrefix: `reports-monthly-trends-${role}-${year}`, debounceMs: 300 },
       client
@@ -162,6 +171,12 @@ export default function MonthlyTicketTrendsLineChart({
     [monthlyData]
   );
 
+  const trendsProgress = useEntranceProgress({
+    active: !effectiveLoading && monthlyData.length > 0 && periodTotals.total > 0,
+    duration: 900,
+    triggerKey: `${rangeLabel || year}-${periodTotals.total}`,
+  });
+
   const safeHoveredIdx =
     hoveredMonthIndex !== null && hoveredMonthIndex < monthlyData.length
       ? hoveredMonthIndex
@@ -230,7 +245,9 @@ export default function MonthlyTicketTrendsLineChart({
                 aria-hidden="true"
               />
               <span className="text-gray-600 font-medium">{s.label}:</span>
-              <span className="font-bold text-gray-900 tabular-nums">{periodTotals[s.key]}</span>
+              <span className="font-bold text-gray-900 tabular-nums">
+                <AnimatedNumber value={periodTotals[s.key]} triggerKey={rangeLabel || year} />
+              </span>
             </div>
           ))}
         </div>
@@ -315,6 +332,16 @@ export default function MonthlyTicketTrendsLineChart({
                 role="img"
                 aria-label={`Monthly ticket trends line chart for ${rangeLabel || year}`}
               >
+                <defs>
+                  <clipPath id="monthly-trends-reveal-clip">
+                    <rect
+                      x={padLeft - 8}
+                      y={0}
+                      width={(plotW + 16) * trendsProgress}
+                      height={svgHeight}
+                    />
+                  </clipPath>
+                </defs>
                 {/* Horizontal gridlines & Y-axis labels */}
                 {yScale.yTicks.map((tick) => {
                   const y = getY(tick);
@@ -356,18 +383,20 @@ export default function MonthlyTicketTrendsLineChart({
                 )}
 
                 {/* Lines */}
-                {monthlyData.length > 1 &&
-                  SERIES_CONFIG.map((series) => (
-                    <polyline
-                      key={series.key}
-                      fill="none"
-                      stroke={series.color}
-                      strokeWidth={2.5}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      points={buildPolylinePoints(series.key)}
-                    />
-                  ))}
+                <g clipPath="url(#monthly-trends-reveal-clip)">
+                  {monthlyData.length > 1 &&
+                    SERIES_CONFIG.map((series) => (
+                      <polyline
+                        key={series.key}
+                        fill="none"
+                        stroke={series.color}
+                        strokeWidth={2.5}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        points={buildPolylinePoints(series.key)}
+                      />
+                    ))}
+                </g>
 
                 {/* Data points & interactive hover columns */}
                 {monthlyData.map((m, idx) => {

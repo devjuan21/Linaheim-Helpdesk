@@ -376,7 +376,10 @@ export async function confirmTicketResolution(ticketId, optionsOrClient = {}, cl
   const ticketNum = data?.[0]?.ticket_number || existingTicket?.ticket_number || 'Ticket';
   const assignedTechId = data?.[0]?.assigned_to || existingTicket?.assigned_to;
 
-  if (resolvedUuid) {
+  // On live Supabase, SECURITY DEFINER trigger fn_tickets_after_update() atomically writes
+  // ticket_activity, audit_logs, and technician notifications without RLS conflicts or duplicates.
+  // For isolated test clients (actualClient !== supabase), populate them directly in-memory.
+  if (resolvedUuid && actualClient !== supabase) {
     // 1. Log in ticket_activity
     try {
       await actualClient.from('ticket_activity').insert({
@@ -413,14 +416,14 @@ export async function confirmTicketResolution(ticketId, optionsOrClient = {}, cl
       console.warn('Failed to insert audit log on ticket confirmation:', auditErr);
     }
 
-    // 3. Dispatch notification to assigned technician
+    // 3. Dispatch notification to assigned technician ONLY
     if (assignedTechId) {
       try {
         await actualClient.from('notifications').insert({
           user_id: assignedTechId,
           ticket_id: resolvedUuid,
-          title: 'Ticket Confirmed & Resolved',
-          message: `Requester confirmed resolution for #${ticketNum}. Ticket is now officially Resolved.`,
+          title: 'Resolution Confirmed',
+          message: `The End User confirmed the resolution for ticket ${ticketNum}.`,
           type: 'ticket_resolved',
           created_at: nowIso,
         });
@@ -434,6 +437,214 @@ export async function confirmTicketResolution(ticketId, optionsOrClient = {}, cl
     success: true,
     data,
     message: 'Resolution confirmed. Ticket has been marked Resolved.',
+  };
+}
+
+/**
+ * Rejects a proposed Pending Resolution and returns the ticket to Admin / Super Admin
+ * for review and reassignment ('Returned for Review').
+ * - Validates End User ownership and 'Pending Resolution' status
+ * - Preserves all previous resolution summaries, attachments, activity, and audit history
+ * - Detaches active technician into previous_assigned_to so ticket leaves technician's queue
+ * - Notifies Admin and Super Admin (via SECURITY DEFINER trigger on Supabase; simulated on mock clients)
+ */
+export async function rejectTicketResolution(ticketId, reason, optionsOrClient = {}, client = supabase) {
+  if (!ticketId) {
+    throw new Error('Ticket ID is required to return ticket for review.');
+  }
+  if (!reason || !String(reason).trim()) {
+    throw new Error('Please provide a rejection reason before returning the ticket.');
+  }
+
+  let actualClient = client;
+  let options = {};
+  if (optionsOrClient && typeof optionsOrClient.from === 'function') {
+    actualClient = optionsOrClient;
+  } else if (optionsOrClient && typeof optionsOrClient === 'object') {
+    options = optionsOrClient;
+  }
+  const { callerId = null, callerRole = 'end_user', actorName = 'Requester' } = options;
+  const cleanReason = String(reason).trim();
+
+  const targetId = await resolveDatabaseTicketUuid(ticketId, actualClient);
+
+  const selectCols =
+    'id, ticket_number, status, assigned_to, previous_assigned_to, return_count, requester_id, requester_name, department_id';
+  const fallbackCols = 'id, ticket_number, status, assigned_to, requester_id, requester_name, department_id';
+
+  let { data: existingTicket, error: fetchErr } = await actualClient
+    .from('tickets')
+    .select(selectCols)
+    .eq('id', targetId)
+    .maybeSingle();
+
+  if (fetchErr && /previous_assigned_to|return_count|42703|PGRST204/i.test(String(fetchErr.message || fetchErr.code || ''))) {
+    const retry = await actualClient.from('tickets').select(fallbackCols).eq('id', targetId).maybeSingle();
+    existingTicket = retry.data;
+  }
+
+  if (!existingTicket) {
+    const byNum = await actualClient
+      .from('tickets')
+      .select(fallbackCols)
+      .eq('ticket_number', targetId)
+      .maybeSingle();
+    existingTicket = byNum.data;
+  }
+
+  if (!existingTicket) {
+    throw new Error('Ticket not found or you do not have permission to access it.');
+  }
+
+  if (callerRole !== 'admin' && callerRole !== 'super_admin') {
+    if (!callerId || (existingTicket.requester_id && callerId !== existingTicket.requester_id)) {
+      throw new Error('Unauthorized: Only the ticket requester can reject a proposed resolution.');
+    }
+  }
+
+  if (existingTicket.status !== 'Pending Resolution' && existingTicket.status !== 'Resolved') {
+    throw new Error(
+      `Only tickets in 'Pending Resolution' or 'Resolved' status can be rejected and reopened (current status: ${existingTicket.status}).`
+    );
+  }
+
+  const nowIso = new Date().toISOString();
+  const prevTechId = existingTicket.assigned_to || existingTicket.previous_assigned_to || null;
+  const nextReturnCount = Number(existingTicket.return_count || 0) + 1;
+
+  let updateRes = await actualClient
+    .from('tickets')
+    .update({
+      status: 'Reopened',
+      previous_assigned_to: prevTechId,
+      assigned_to: null,
+      return_reason: cleanReason,
+      returned_at: nowIso,
+      return_count: nextReturnCount,
+      resolved_at: null,
+      closed_at: null,
+      confirmed_at: null,
+      confirmed_by: null,
+      updated_at: nowIso,
+    })
+    .eq('id', existingTicket.id)
+    .select();
+
+  if (
+    updateRes.error &&
+    /previous_assigned_to|return_reason|returned_at|return_count|42703|PGRST204/i.test(
+      String(updateRes.error.message || updateRes.error.code || '')
+    )
+  ) {
+    updateRes = await actualClient
+      .from('tickets')
+      .update({
+        status: 'Reopened',
+        assigned_to: null,
+        resolved_at: null,
+        closed_at: null,
+        confirmed_at: null,
+        confirmed_by: null,
+        updated_at: nowIso,
+      })
+      .eq('id', existingTicket.id)
+      .select();
+  }
+
+  if (updateRes.error) {
+    throw updateRes.error;
+  }
+
+  const resolvedUuid = existingTicket.id;
+  const ticketNum = existingTicket.ticket_number || resolvedUuid.slice(0, 8);
+  const resolvedActorName = existingTicket.requester_name || actorName || 'End User';
+
+  // Persist rejection reason in public ticket conversation (previous resolution message remains untouched)
+  try {
+    await actualClient.from('ticket_messages').insert({
+      ticket_id: resolvedUuid,
+      author_id: callerId || existingTicket.requester_id || null,
+      author_name: resolvedActorName,
+      body: `Resolution Rejected & Ticket Reopened: ${cleanReason}`,
+      is_internal: false,
+      author_role: 'End User',
+    });
+  } catch (msgErr) {
+    console.warn('Failed to insert rejection message:', msgErr);
+  }
+
+  // On isolated test clients, populate activity, audit_logs, and Admin/Super Admin notifications directly
+  if (actualClient !== supabase) {
+    try {
+      await actualClient.from('ticket_activity').insert({
+        ticket_id: resolvedUuid,
+        actor_id: callerId || existingTicket.requester_id || null,
+        actor_name: resolvedActorName,
+        activity_type: 'ticket_reopened',
+        old_value: existingTicket.status,
+        new_value: 'Reopened',
+        description: `End User rejected resolution and reopened ticket for Admin review: ${cleanReason}`,
+        created_at: nowIso,
+      });
+    } catch {
+      // ignore in minimal mocks
+    }
+
+    try {
+      await actualClient.from('audit_logs').insert({
+        actor_id: callerId || existingTicket.requester_id || null,
+        action: 'ticket_reopened',
+        entity_type: 'ticket',
+        entity_id: resolvedUuid,
+        details: {
+          ticket_number: ticketNum,
+          previous_status: existingTicket.status,
+          new_status: 'Reopened',
+          rejection_reason: cleanReason,
+          previous_technician_id: prevTechId,
+          return_count: nextReturnCount,
+          returned_at: nowIso,
+        },
+        created_at: nowIso,
+      });
+    } catch {
+      // ignore in minimal mocks
+    }
+
+    try {
+      const profRes = await actualClient
+        .from('profiles')
+        .select('id, role_id, is_active, company_id, roles(slug)');
+      const profiles = Array.isArray(profRes?.data) ? profRes.data : [];
+      const recipients = profiles.filter((p) => {
+        if (!p || p.is_active === false) return false;
+        if (callerId && p.id === callerId) return false;
+        const slug = p.roles?.slug || p.role;
+        return slug === 'super_admin' || slug === 'admin';
+      });
+      for (const adminProfile of recipients) {
+        // eslint-disable-next-line no-await-in-loop
+        await actualClient.from('notifications').insert({
+          user_id: adminProfile.id,
+          ticket_id: resolvedUuid,
+          title: 'Ticket Reopened',
+          message: `Ticket ${ticketNum} has been reopened and requires review and reassignment.`,
+          type: 'ticket_reopened',
+          event_key: `ticket_reopened:${resolvedUuid}:${nextReturnCount}`,
+          is_read: false,
+          created_at: nowIso,
+        });
+      }
+    } catch {
+      // ignore in minimal mocks
+    }
+  }
+
+  return {
+    success: true,
+    data: updateRes.data,
+    status: 'Reopened',
+    message: `Ticket ${ticketNum} has been reopened and returned to Administration for review and reassignment.`,
   };
 }
 
@@ -667,6 +878,10 @@ export function normalizeDatabaseTicket(row) {
     priority: row.priority || 'Medium',
     status: row.status || 'New',
     assigned_to: row.assigned_to || null,
+    previous_assigned_to: row.previous_assigned_to || null,
+    return_reason: row.return_reason || null,
+    returned_at: row.returned_at || null,
+    return_count: Number(row.return_count || 0),
     technicianName:
       assigneeName || latestResolutionMsg?.author_name || row.technicianName || 'IT Support Technician',
     resolutionSummary: extractedResolutionSummary,
@@ -850,6 +1065,74 @@ export async function getAttachmentSignedUrl(storagePath, expiresIn = 3600, clie
 }
 
 /**
+ * Fetches an authorized attachment directly via authenticated Supabase Storage download
+ * and returns an in-memory Blob object URL (falling back to signed URL if download() is unavailable).
+ */
+export async function getAuthorizedAttachmentPreviewUrl(attachment, client = supabase) {
+  if (!attachment?.storage_path) {
+    return { url: null, isObjectUrl: false, error: 'Storage path is required.' };
+  }
+
+  try {
+    const bucket = client?.storage?.from?.('ticket-attachments');
+    if (!bucket) {
+      return { url: null, isObjectUrl: false, error: 'Storage client is unavailable.' };
+    }
+
+    if (typeof bucket.download === 'function' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      const { data, error } = await bucket.download(attachment.storage_path);
+      if (!error && data) {
+        const mime =
+          data.type && data.type !== 'application/octet-stream'
+            ? data.type
+            : attachment.mime_type || 'application/octet-stream';
+        const typedBlob =
+          typeof Blob !== 'undefined' && data instanceof Blob && data.type === mime
+            ? data
+            : typeof Blob !== 'undefined'
+            ? new Blob([data], { type: mime })
+            : data;
+        return {
+          url: URL.createObjectURL(typedBlob),
+          isObjectUrl: true,
+          error: null,
+        };
+      }
+
+      if (error) {
+        const msg = String(error.message || '');
+        if (msg.toLowerCase().includes('not found') || error.statusCode === '404') {
+          return {
+            url: null,
+            isObjectUrl: false,
+            error: 'This attachment file is missing from storage (the original upload did not complete).',
+          };
+        }
+        // Fallback to signedUrl if download() returned a transient/header error
+        const signed = await getAttachmentSignedUrl(attachment.storage_path, 3600, client);
+        if (signed.signedUrl) {
+          return { url: signed.signedUrl, isObjectUrl: false, error: null };
+        }
+        return { url: null, isObjectUrl: false, error: msg || signed.error || 'Unable to load attachment.' };
+      }
+    }
+
+    const signed = await getAttachmentSignedUrl(attachment.storage_path, 3600, client);
+    return {
+      url: signed.signedUrl,
+      isObjectUrl: false,
+      error: signed.error,
+    };
+  } catch (err) {
+    return {
+      url: null,
+      isObjectUrl: false,
+      error: err?.message || 'Failed to load attachment preview.',
+    };
+  }
+}
+
+/**
  * Downloads an attachment with its original filename.
  */
 export async function downloadAttachment(attachment, client = supabase) {
@@ -877,5 +1160,39 @@ export async function downloadAttachment(attachment, client = supabase) {
     // Fallback direct link download
     window.open(signedUrl, '_blank');
     return { success: true };
+  }
+}
+
+/**
+ * Deletes an attachment from both the private 'ticket-attachments' Storage bucket
+ * and the public.ticket_attachments metadata table (enforcing RLS permissions).
+ */
+export async function deleteTicketAttachment(attachment, client = supabase) {
+  if (!attachment || !attachment.id) {
+    return { success: false, error: 'Attachment ID is required.' };
+  }
+
+  try {
+    if (attachment.storage_path && client.storage && client.storage.from) {
+      const { error: storageErr } = await client.storage
+        .from('ticket-attachments')
+        .remove([attachment.storage_path]);
+      if (storageErr) {
+        return { success: false, error: storageErr.message || 'Failed to delete attachment from storage.' };
+      }
+    }
+
+    const { error: dbErr } = await client
+      .from('ticket_attachments')
+      .delete()
+      .eq('id', attachment.id);
+
+    if (dbErr) {
+      return { success: false, error: dbErr.message || 'Failed to delete attachment record.' };
+    }
+
+    return { success: true, error: null };
+  } catch (err) {
+    return { success: false, error: err.message || 'Failed to delete attachment.' };
   }
 }

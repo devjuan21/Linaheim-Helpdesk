@@ -571,8 +571,10 @@ export async function fetchAuditTrailContext(auditLog, client = supabase) {
             key: `audit-${norm.id}`,
             source: 'audit_logs',
             auditId: norm.id,
+            actorId: raw.actor_id || null,
             isSelected: norm.id === auditLog.id,
             action: norm.action,
+            rawAction: norm.action,
             description: norm.description,
             actorName: norm.actor.fullName,
             actorRole: norm.actor.roleLabel,
@@ -604,23 +606,32 @@ export async function fetchAuditTrailContext(auditLog, client = supabase) {
         entityExists = true;
       }
 
+      const activityEvents = [];
       if (Array.isArray(activityRes?.data)) {
         activityRes.data.forEach((act) => {
-          timelineEvents.push({
+          activityEvents.push({
             key: `activity-${act.id}`,
             source: 'ticket_activity',
             auditId: null,
+            actorId: act.actor_id || null,
             isSelected: false,
             action: act.activity_type,
+            rawAction: act.activity_type,
             description: act.description || formatActionLabel(act.activity_type),
             actorName: act.actor_name || 'System',
             actorRole: 'Ticket Event',
             createdAt: act.created_at,
+            previousValue: act.old_value || null,
+            newValue: act.new_value || null,
             status: 'success',
             reference: `Activity #${String(act.id).slice(0, 8)}`,
           });
         });
       }
+
+      const merged = mergeCorrelatedAuditAndActivityEvents(timelineEvents, activityEvents);
+      timelineEvents.length = 0;
+      timelineEvents.push(...merged);
     } else if (entityType === 'profiles' && entityId) {
       const { data: profileRow } = await client
         .from('profiles')
@@ -1103,6 +1114,123 @@ export function filterTicketAuditGroups(groups = [], filters = {}) {
   });
 }
 
+const AUDIT_TO_SEMANTIC_GROUP = {
+  ticket_created: 'created',
+  ticket_assigned: 'assigned',
+  ticket_reassigned: 'assigned',
+  ticket_unassigned: 'assigned',
+  ticket_status_updated: 'status',
+  ticket_resolved: 'status',
+  ticket_reopened: 'status',
+  ticket_closed: 'status',
+  password_reset_processed: 'status',
+  ticket_priority_changed: 'priority',
+};
+
+const ACTIVITY_TO_SEMANTIC_GROUP = {
+  created: 'created',
+  ticket_created: 'created',
+  assigned: 'assigned',
+  ticket_assigned: 'assigned',
+  ticket_reassigned: 'assigned',
+  ticket_unassigned: 'assigned',
+  status_change: 'status',
+  status_changed: 'status',
+  resolved: 'status',
+  reopened: 'status',
+  closed: 'status',
+  priority_changed: 'priority',
+  priority_change: 'priority',
+};
+
+/**
+ * Correlate audit_logs entries with their twin ticket_activity entries from the same
+ * underlying database operation so the combined ticket timeline never displays
+ * duplicate cards (e.g. Ticket Created Audit #57 + Created Activity #133) while
+ * preserving both Audit and Activity IDs and all operational metadata.
+ */
+export function mergeCorrelatedAuditAndActivityEvents(auditEntries = [], activityEntries = []) {
+  const enrichedAudits = auditEntries.map((a) => ({ ...a }));
+  const pairedAuditIndices = new Set();
+  const unpairedActivities = [];
+
+  activityEntries.forEach((act) => {
+    const actType = String(act.rawAction || act.action || '').toLowerCase();
+    const actGroup = ACTIVITY_TO_SEMANTIC_GROUP[actType] || null;
+
+    if (!actGroup) {
+      unpairedActivities.push(act);
+      return;
+    }
+
+    const actTime = new Date(act.createdAt).getTime();
+    const matchIdx = enrichedAudits.findIndex((aud, idx) => {
+      if (pairedAuditIndices.has(idx)) return false;
+      const audAction = String(aud.rawAction || aud.action || '').toLowerCase();
+      const audGroup = AUDIT_TO_SEMANTIC_GROUP[audAction] || null;
+      if (audGroup !== actGroup) return false;
+
+      // A ticket has a single creation event; correlate 1-to-1 regardless of sub-second drift
+      if (actGroup === 'created') {
+        if (aud.actorId && act.actorId && aud.actorId !== act.actorId) return false;
+        return true;
+      }
+
+      // For status/assignment/priority, require same actor (when known), close trigger window,
+      // and matching newValue when both specify one.
+      if (aud.actorId && act.actorId && aud.actorId !== act.actorId) return false;
+      const audTime = new Date(aud.createdAt).getTime();
+      if (Number.isFinite(actTime) && Number.isFinite(audTime) && Math.abs(actTime - audTime) > 5000) {
+        return false;
+      }
+      if (
+        aud.newValue &&
+        act.newValue &&
+        String(aud.newValue).trim().toLowerCase() !== String(act.newValue).trim().toLowerCase()
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    if (matchIdx === -1) {
+      unpairedActivities.push(act);
+      return;
+    }
+
+    pairedAuditIndices.add(matchIdx);
+    const target = enrichedAudits[matchIdx];
+
+    if (target.eventId && act.eventId && !String(target.eventId).includes(act.eventId)) {
+      target.eventId = `${target.eventId} • ${act.eventId}`;
+    }
+    if (
+      target.reference &&
+      String(target.reference).startsWith('Audit #') &&
+      act.reference &&
+      !String(target.reference).includes(act.reference)
+    ) {
+      target.reference = `${target.reference} • ${act.reference}`;
+    }
+    if (target.previousValue == null && act.previousValue != null) {
+      target.previousValue = act.previousValue;
+    }
+    if (target.newValue == null && act.newValue != null) {
+      target.newValue = act.newValue;
+    }
+    if (
+      actGroup === 'created' &&
+      act.description &&
+      target.description &&
+      !target.description.toLowerCase().includes(act.description.toLowerCase())
+    ) {
+      target.description = `${target.description}\n${act.description}`;
+    }
+  });
+
+  return [...enrichedAudits, ...unpairedActivities];
+}
+
 /**
  * Fetch the complete Level 3 chronological audit trail for a single ticket,
  * combining genuine audit_logs, ticket_activity, ticket_messages, and ticket_attachments.
@@ -1113,7 +1241,9 @@ export async function fetchTicketFullAuditTrail(
   viewerRole = 'admin',
   client = supabase
 ) {
-  if (!ticketId) return { timeline: [], lastItSupportActivity: null, resolvedUsers: {} };
+  if (!ticketId) {
+    return { timeline: [], lastActivity: null, lastItSupportActivity: null, resolvedUsers: {} };
+  }
 
   const canViewInternalNotes = viewerRole === 'super_admin' || viewerRole === 'admin' || viewerRole === 'it_support';
   const timeline = [];
@@ -1150,7 +1280,7 @@ export async function fetchTicketFullAuditTrail(
         .order('created_at', { ascending: false }),
       client
         .from('ticket_attachments')
-        .select('id, ticket_id, uploaded_by, file_name, file_size_bytes, mime_type, created_at')
+        .select('id, ticket_id, message_id, uploaded_by, file_name, file_size_bytes, mime_type, storage_path, created_at')
         .eq('ticket_id', ticketId)
         .order('created_at', { ascending: false }),
     ]);
@@ -1165,27 +1295,41 @@ export async function fetchTicketFullAuditTrail(
     const profileMap = {};
     if (uploaderIds.length > 0) {
       const uniqueIds = [...new Set(uploaderIds)];
-      const { data: profRows } = await client
+      let { data: profRows, error: profErr } = await client
         .from('profiles')
-        .select('id, first_name, last_name, email, role')
+        .select('id, first_name, last_name, email, role_id, roles:role_id ( id, name, slug )')
         .in('id', uniqueIds);
+
+      if (profErr) {
+        const fallback = await client
+          .from('profiles')
+          .select('id, first_name, last_name, email')
+          .in('id', uniqueIds);
+        profRows = fallback.data;
+      }
+
       if (Array.isArray(profRows)) {
         profRows.forEach((p) => {
-          profileMap[p.id] = p;
+          profileMap[p.id] = {
+            ...p,
+            resolvedRole: p.roles?.slug || p.role || null,
+          };
           const name = `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.email;
           resolvedUsers[p.id] = `${name}${p.email ? ` (${p.email})` : ''}`;
         });
       }
     }
 
-    (auditsRes?.data || []).forEach((raw) => {
+    const auditEntries = (auditsRes?.data || []).map((raw) => {
       const norm = normalizeAuditLogRecord(raw);
       const diff = norm.comparison?.diffRows?.[0] || null;
-      timeline.push({
+      return {
         key: `audit-${norm.id}`,
         eventId: `Audit #${norm.id}`,
         source: 'audit_logs',
         categoryType: 'audit',
+        rawAction: norm.action,
+        actorId: raw.actor_id || null,
         actionLabel: norm.actionLabel,
         description: norm.description,
         actorName: norm.actor.fullName,
@@ -1198,17 +1342,19 @@ export async function fetchTicketFullAuditTrail(
         reference: norm.ticketNumber || `Audit #${norm.id}`,
         status: norm.status,
         metadata: norm.details,
-      });
+      };
     });
 
-    (activityRes?.data || []).forEach((act) => {
+    const activityEntries = (activityRes?.data || []).map((act) => {
       const prof = act.actor_id ? profileMap[act.actor_id] : null;
-      const roleSlug = prof?.role || null;
-      timeline.push({
+      const roleSlug = prof?.resolvedRole || prof?.roles?.slug || prof?.role || null;
+      return {
         key: `activity-${act.id}`,
         eventId: `Activity #${act.id}`,
         source: 'ticket_activity',
         categoryType: 'activity',
+        rawAction: act.activity_type,
+        actorId: act.actor_id || null,
         actionLabel: formatActionLabel(act.activity_type),
         description: act.description || formatActionLabel(act.activity_type),
         actorName: act.actor_name || (prof ? `${prof.first_name || ''} ${prof.last_name || ''}`.trim() : 'System'),
@@ -1221,13 +1367,17 @@ export async function fetchTicketFullAuditTrail(
         reference: `Activity #${act.id}`,
         status: 'success',
         metadata: null,
-      });
+      };
     });
 
+    timeline.push(...mergeCorrelatedAuditAndActivityEvents(auditEntries, activityEntries));
+
+    const messageById = {};
     (messagesRes?.data || []).forEach((msg) => {
+      messageById[msg.id] = msg;
       if (msg.is_internal && !canViewInternalNotes) return;
       const prof = msg.author_id ? profileMap[msg.author_id] : null;
-      const roleSlug = prof?.role || null;
+      const roleSlug = msg.author_role || prof?.resolvedRole || prof?.roles?.slug || prof?.role || null;
       timeline.push({
         key: `message-${msg.id}`,
         eventId: `Msg #${String(msg.id).slice(0, 8)}`,
@@ -1235,10 +1385,10 @@ export async function fetchTicketFullAuditTrail(
         categoryType: msg.is_internal ? 'internal_note' : 'communication',
         actionLabel: msg.is_internal ? 'Internal Note Added' : 'Public Reply Added',
         description: msg.body,
-        actorName: msg.author_name || 'User',
+        actorName: msg.author_name || (prof ? `${prof.first_name || ''} ${prof.last_name || ''}`.trim() || prof.email : 'User'),
         actorEmail: prof?.email || null,
         actorRole: roleSlug,
-        actorRoleLabel: msg.author_role || formatRoleLabel(roleSlug),
+        actorRoleLabel: formatRoleLabel(roleSlug),
         createdAt: msg.created_at,
         previousValue: null,
         newValue: null,
@@ -1249,8 +1399,16 @@ export async function fetchTicketFullAuditTrail(
     });
 
     (attachmentsRes?.data || []).forEach((att) => {
+      const parentMsg = att.message_id ? messageById[att.message_id] : null;
+      if (parentMsg?.is_internal && !canViewInternalNotes) return;
+
       const prof = att.uploaded_by ? profileMap[att.uploaded_by] : null;
-      const roleSlug = prof?.role || null;
+      const roleSlug =
+        prof?.resolvedRole ||
+        prof?.roles?.slug ||
+        prof?.role ||
+        (parentMsg?.author_id === att.uploaded_by ? parentMsg?.author_role : null) ||
+        null;
       const actorName = prof
         ? `${prof.first_name || ''} ${prof.last_name || ''}`.trim() || prof.email
         : 'User';
@@ -1272,17 +1430,29 @@ export async function fetchTicketFullAuditTrail(
         reference: `${att.mime_type || 'file'} • ${att.file_name}`,
         status: 'success',
         metadata: null,
+        attachment: {
+          id: att.id,
+          ticket_id: att.ticket_id,
+          message_id: att.message_id || null,
+          uploaded_by: att.uploaded_by,
+          file_name: att.file_name,
+          file_size_bytes: att.file_size_bytes,
+          mime_type: att.mime_type,
+          storage_path: att.storage_path || null,
+          created_at: att.created_at,
+        },
       });
     });
 
     // Sort newest first
     timeline.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
+    const lastActivity = timeline[0] || null;
     const lastItSupportActivity =
       timeline.find((e) => e.actorRole === 'it_support') || null;
 
-    return { timeline, lastItSupportActivity, resolvedUsers };
+    return { timeline, lastActivity, lastItSupportActivity, resolvedUsers };
   } catch {
-    return { timeline, lastItSupportActivity: null, resolvedUsers };
+    return { timeline, lastActivity: null, lastItSupportActivity: null, resolvedUsers };
   }
 }

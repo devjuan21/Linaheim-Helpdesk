@@ -72,6 +72,7 @@ export async function fetchDashboardMetrics(roleOrOptions, companyIdParam = null
       const inProgress = scopedTickets.filter((t) => t.status === 'In Progress').length;
       // Pending Resolution: Count tickets awaiting End User confirmation (status 'Pending Resolution')
       const pendingResolution = scopedTickets.filter((t) => t.status === 'Pending Resolution').length;
+      const reopened = scopedTickets.filter((t) => t.status === 'Reopened').length;
       // Resolved: Count tickets confirmed by End Users (status 'Resolved' or legacy 'Closed')
       const resolved = scopedTickets.filter((t) => t.status === 'Resolved' || t.status === 'Closed').length;
       const unassigned = scopedTickets.filter((t) => !t.assigned_to && t.status !== 'Resolved' && t.status !== 'Closed').length;
@@ -83,11 +84,37 @@ export async function fetchDashboardMetrics(roleOrOptions, companyIdParam = null
       const mediumCount = scopedTickets.filter((t) => t.priority === 'Medium').length;
       const lowCount = scopedTickets.filter((t) => t.priority === 'Low').length;
 
+      // Fetch genuine return/reopen workflow events for current calendar year (UTC+8)
+      const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
+      const currentManilaYear = new Date(Date.now() + MANILA_OFFSET_MS).getUTCFullYear();
+      let activityRows = [];
+      try {
+        const actQuery = activeClient
+          .from('ticket_activity')
+          .select('id, ticket_id, activity_type, old_value, new_value, description, created_at')
+          .in('activity_type', ['ticket_returned', 'ticket_reopened', 'status_change', 'status_changed']);
+        const actRes = typeof actQuery?.order === 'function'
+          ? await actQuery.order('created_at', { ascending: false })
+          : await actQuery;
+        if (Array.isArray(actRes?.data)) activityRows = actRes.data;
+      } catch {
+        // Optional in minimal mock clients
+      }
+
+      const reopenStats = computeReopenEventsMetrics(activityRows, scopedTickets, {
+        year: currentManilaYear,
+        role,
+        companyId,
+      });
+
       return {
         total,
         new: newCount,
         inProgress,
         pendingResolution,
+        reopened,
+        totalReopenEvents: reopenStats.totalReopenEvents,
+        reopenedMonthlyTrend: reopenStats.monthlyTrend,
         resolved,
         closed: 0,
         unassigned,
@@ -112,6 +139,9 @@ export async function fetchDashboardMetrics(roleOrOptions, companyIdParam = null
     new: 0,
     inProgress: 0,
     pendingResolution: 0,
+    reopened: 0,
+    totalReopenEvents: 0,
+    reopenedMonthlyTrend: [],
     resolved: 0,
     closed: 0,
     unassigned: 0,
@@ -308,11 +338,39 @@ export async function fetchMonthlyTicketMetrics({
 /**
  * Fetch all tickets with rich requester, technician, and department relations.
  */
-export async function fetchAdminTickets({ status, priority, categoryId, departmentId, assignedTo } = {}, client = supabase) {
-  try {
-    let query = client
-      .from('tickets')
-      .select(`
+export async function fetchAdminTickets({ status, priority, categoryId, departmentId, assignedTo, companyId } = {}, client = supabase) {
+  const buildQuery = (includeReturnFields) => {
+    const selectFields = includeReturnFields
+      ? `
+        id,
+        ticket_number,
+        subject,
+        description,
+        status,
+        priority,
+        category_id,
+        subcategory_id,
+        department_id,
+        requester_id,
+        requester_name,
+        requester_email,
+        assigned_to,
+        previous_assigned_to,
+        return_reason,
+        returned_at,
+        return_count,
+        created_at,
+        updated_at,
+        resolved_at,
+        closed_at,
+        ticket_categories(id, name),
+        ticket_subcategories(id, name),
+        departments(id, name, company_id),
+        requester:profiles!requester_id(id, company_id),
+        assignee:profiles!assigned_to(id, first_name, last_name, email),
+        previous_assignee:profiles!previous_assigned_to(id, first_name, last_name, email)
+      `
+      : `
         id,
         ticket_number,
         subject,
@@ -335,7 +393,11 @@ export async function fetchAdminTickets({ status, priority, categoryId, departme
         departments(id, name, company_id),
         requester:profiles!requester_id(id, company_id),
         assignee:profiles!assigned_to(id, first_name, last_name, email)
-      `)
+      `;
+
+    let query = client
+      .from('tickets')
+      .select(selectFields)
       .order('created_at', { ascending: false });
 
     if (status && status !== 'All') {
@@ -355,12 +417,25 @@ export async function fetchAdminTickets({ status, priority, categoryId, departme
         query = query.eq('assigned_to', assignedTo);
       }
     }
+    return query;
+  };
 
-    const { data, error } = await query;
+  try {
+    let { data, error } = await buildQuery(true);
+    if (
+      error &&
+      /previous_assigned_to|return_reason|returned_at|return_count|previous_assignee|42703|PGRST200|PGRST204/i.test(
+        String(error.message || error.code || '')
+      )
+    ) {
+      const retry = await buildQuery(false);
+      data = retry.data;
+      error = retry.error;
+    }
     if (error) throw error;
     let rows = data || [];
-    if (filters?.companyId) {
-      const targetComp = String(filters.companyId);
+    if (companyId) {
+      const targetComp = String(companyId);
       rows = rows.filter(
         (t) =>
           String(t.departments?.company_id ?? '') === targetComp ||
@@ -375,47 +450,168 @@ export async function fetchAdminTickets({ status, priority, categoryId, departme
 
 /**
  * Assign or reassign a ticket to an IT Support technician.
- * Preserves the ticket's current status (e.g. 'New' remains 'New' until the technician clicks Start Working).
- * Enforces business rule: Password Change Requests cannot be assigned to IT Support.
+ * - Preserves 'New' status on new assignments until the technician clicks Start Working.
+ * - When reassigning a 'Returned for Review' ticket, transitions status -> 'New' so it leaves
+ *   the Admin Returned Queue and enters the newly assigned technician's My Assignments.
+ * - Enforces business rule: Password Change Requests cannot be assigned to IT Support.
  */
-export async function assignTicket(ticketId, technicianId) {
+export async function assignTicket(ticketId, technicianId, options = {}, client = supabase) {
   try {
-    if (technicianId) {
-      const { data: ticketRecord, error: fetchErr } = await supabase
-        .from('tickets')
-        .select(`
-          id,
-          subject,
-          description,
-          request_source,
-          ticket_categories(name),
-          ticket_subcategories(name)
-        `)
-        .eq('id', ticketId)
-        .maybeSingle();
+    const { actorId = null, actorName = 'Administrator' } = options || {};
+    let ticketRecord = null;
 
-      if (fetchErr) throw fetchErr;
-      if (ticketRecord && isPasswordChangeRequest(ticketRecord)) {
-        return {
-          data: null,
-          error: new Error(
-            'Forbidden: Password change requests cannot be assigned to IT Support and must be handled exclusively by Super Admin or Admin.'
-          ),
-        };
-      }
+    const fullCols = `
+      id,
+      ticket_number,
+      status,
+      assigned_to,
+      previous_assigned_to,
+      subject,
+      description,
+      request_source,
+      ticket_categories(name),
+      ticket_subcategories(name)
+    `;
+    const baseCols = `
+      id,
+      ticket_number,
+      status,
+      assigned_to,
+      subject,
+      description,
+      request_source,
+      ticket_categories(name),
+      ticket_subcategories(name)
+    `;
+
+    let fetchRes = await client.from('tickets').select(fullCols).eq('id', ticketId).maybeSingle();
+    if (
+      fetchRes.error &&
+      /previous_assigned_to|42703|PGRST204/i.test(String(fetchRes.error.message || fetchRes.error.code || ''))
+    ) {
+      fetchRes = await client.from('tickets').select(baseCols).eq('id', ticketId).maybeSingle();
+    }
+    if (fetchRes.error) throw fetchRes.error;
+    ticketRecord = fetchRes.data;
+
+    if (technicianId && ticketRecord && isPasswordChangeRequest(ticketRecord)) {
+      return {
+        data: null,
+        error: new Error(
+          'Forbidden: Password change requests cannot be assigned to IT Support and must be handled exclusively by Super Admin or Admin.'
+        ),
+      };
     }
 
-    const { data, error } = await supabase
+    const nowIso = new Date().toISOString();
+    const wasReopened = ticketRecord?.status === 'Reopened';
+    const prevTechId =
+      ticketRecord?.assigned_to || ticketRecord?.previous_assigned_to || null;
+
+    const updates = {
+      assigned_to: technicianId || null,
+      updated_at: nowIso,
+    };
+
+    // Keep Reopened status on reassignment so technician sees 'Reopened' in My Assignments
+    // and must explicitly click Start Working before transitioning.
+    if (wasReopened && technicianId) {
+      updates.previous_assigned_to = prevTechId;
+    } else if (ticketRecord?.assigned_to && ticketRecord.assigned_to !== technicianId) {
+      updates.previous_assigned_to = ticketRecord.assigned_to;
+    }
+
+    let updateRes = await client
       .from('tickets')
-      .update({
-        assigned_to: technicianId || null,
-        updated_at: new Date().toISOString(),
-      })
+      .update(updates)
       .eq('id', ticketId)
       .select();
 
-    if (error) throw error;
-    return { data, error: null };
+    if (
+      updateRes.error &&
+      /previous_assigned_to|42703|PGRST204/i.test(
+        String(updateRes.error.message || updateRes.error.code || '')
+      )
+    ) {
+      const fallbackUpdates = { ...updates };
+      delete fallbackUpdates.previous_assigned_to;
+      updateRes = await client
+        .from('tickets')
+        .update(fallbackUpdates)
+        .eq('id', ticketId)
+        .select();
+    }
+
+    if (updateRes.error) throw updateRes.error;
+
+    // On isolated test clients, record assignment activity, audit log, and technician notification
+    // (On live Supabase, SECURITY DEFINER trigger fn_tickets_after_update() writes them atomically.)
+    if (client !== supabase && ticketRecord) {
+      const tktNum = ticketRecord.ticket_number || String(ticketId).slice(0, 8);
+      try {
+        await client.from('ticket_activity').insert({
+          ticket_id: ticketId,
+          actor_id: actorId,
+          actor_name: actorName,
+          activity_type: 'assigned',
+          old_value: prevTechId,
+          new_value: technicianId || null,
+          description: wasReopened && technicianId
+            ? `Admin reviewed reopened ticket and assigned to technician.`
+            : technicianId
+              ? 'Ticket assigned to technician.'
+              : 'Ticket unassigned.',
+          created_at: nowIso,
+        });
+      } catch {
+        // ignore in minimal mocks
+      }
+
+      try {
+        await client.from('audit_logs').insert({
+          actor_id: actorId,
+          action: wasReopened && technicianId
+            ? 'reopened_ticket_reassigned'
+            : technicianId && prevTechId
+              ? 'ticket_reassigned'
+              : technicianId
+                ? 'ticket_assigned'
+                : 'ticket_unassigned',
+          entity_type: 'ticket',
+          entity_id: ticketId,
+          details: {
+            ticket_number: tktNum,
+            previous_status: ticketRecord.status,
+            new_status: updates.status || ticketRecord.status,
+            previous_technician_id: prevTechId,
+            new_technician_id: technicianId || null,
+            reviewed_by: actorName,
+          },
+          created_at: nowIso,
+        });
+      } catch {
+        // ignore in minimal mocks
+      }
+
+      if (technicianId && (!actorId || technicianId !== actorId)) {
+        try {
+          await client.from('notifications').insert({
+            user_id: technicianId,
+            ticket_id: ticketId,
+            title: 'New Ticket Assigned',
+            message: `Ticket ${tktNum} has been assigned to you.`,
+            type: 'ticket_assigned',
+            event_key: `ticket_assigned:${ticketId}:${technicianId}:${Date.now()}`,
+            is_read: false,
+            created_at: nowIso,
+          });
+        } catch {
+          // ignore in minimal mocks
+        }
+      }
+    }
+
+    return { data: updateRes.data, error: null };
   } catch (err) {
     return { data: null, error: err };
   }
@@ -456,6 +652,9 @@ export async function fetchITSupportTeam() {
         last_name,
         email,
         phone_number,
+        avatar_url,
+        company_id,
+        department_id,
         is_active,
         created_at,
         departments(id, name),
@@ -525,8 +724,8 @@ export async function fetchAuditLogs({ limit = 50, offset = 0, action = null } =
     const { data, error } = await query;
     if (error) throw error;
     let rows = data || [];
-    if (filters?.companyId) {
-      const targetComp = String(filters.companyId);
+    if (companyId) {
+      const targetComp = String(companyId);
       rows = rows.filter(
         (t) =>
           String(t.departments?.company_id ?? '') === targetComp ||
@@ -1435,6 +1634,7 @@ export const ANALYTICS_STATUS_CONFIG = [
   { key: 'New', label: 'New', color: '#2563EB' },
   { key: 'In Progress', label: 'In Progress', color: '#D97706' },
   { key: 'Pending Resolution', label: 'Pending Resolution', color: '#7C3AED' },
+  { key: 'Reopened', label: 'Reopened', color: '#E11D48' },
   { key: 'Resolved', label: 'Resolved', color: '#16A34A' },
 ];
 
@@ -1576,18 +1776,177 @@ export function filterTicketsByScopeAndDate(
 }
 
 /**
+ * Computes genuine Returned / Reopened event counts and monthly trends from append-only
+ * ticket_activity records. A ticket returned multiple times contributes multiple events,
+ * while simultaneous duplicate log rows within 5s for the same ticket are deduplicated.
+ */
+export function computeReopenEventsMetrics(
+  activities = [],
+  tickets = [],
+  {
+    startUtcIso = null,
+    endUtcIso = null,
+    startDateStr = null,
+    endDateStr = null,
+    year = null,
+    role = 'super_admin',
+    companyId = null,
+  } = {}
+) {
+  const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const MONTH_FULL = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+  const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+  const ticketList = Array.isArray(tickets) ? tickets : [];
+  const scopedTicketIds = new Set();
+  for (const t of ticketList) {
+    if (!t?.id) continue;
+    if (role === 'admin' && companyId) {
+      const targetCompId = Number(companyId);
+      const deptComp = t.departments?.company_id != null ? Number(t.departments.company_id) : null;
+      const reqComp = t.requester?.company_id != null ? Number(t.requester.company_id) : null;
+      if (deptComp !== targetCompId && reqComp !== targetCompId) continue;
+    }
+    scopedTicketIds.add(String(t.id));
+  }
+
+  const startMs = startUtcIso ? new Date(startUtcIso).getTime() : null;
+  const endMs = endUtcIso ? new Date(endUtcIso).getTime() : null;
+
+  // Filter & deduplicate genuine return/reopen activity events
+  const rawEvents = (Array.isArray(activities) ? activities : []).filter((act) => {
+    if (!act || !act.created_at) return false;
+    if (ticketList.length > 0 && act.ticket_id && !scopedTicketIds.has(String(act.ticket_id))) {
+      return false;
+    }
+    const type = String(act.activity_type || '').toLowerCase().trim();
+    const newVal = String(act.new_value || '').trim();
+    const desc = String(act.description || '').trim();
+
+    const isGenuineReturnOrReopen =
+      type === 'ticket_reopened' ||
+      type === 'ticket_returned' ||
+      ((type === 'status_change' || type === 'status_changed') &&
+        (newVal === 'Reopened' ||
+          newVal === 'Returned for Review' ||
+          /^End User rejected resolution/i.test(desc)));
+
+    if (!isGenuineReturnOrReopen) return false;
+
+    const ts = new Date(act.created_at).getTime();
+    if (Number.isNaN(ts)) return false;
+    if (startMs !== null && !Number.isNaN(startMs) && ts < startMs) return false;
+    if (endMs !== null && !Number.isNaN(endMs) && ts > endMs) return false;
+    if (year !== null && startMs === null && endMs === null) {
+      const manilaYear = new Date(ts + MANILA_OFFSET_MS).getUTCFullYear();
+      if (manilaYear !== Number(year)) return false;
+    }
+    return true;
+  });
+
+  // Sort chronologically and deduplicate identical/simultaneous trigger+client writes within 5s
+  const sorted = [...rawEvents].sort(
+    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+  );
+  const seenIds = new Set();
+  const lastByTicket = new Map();
+  const dedupedEvents = [];
+
+  for (const ev of sorted) {
+    if (ev.id != null) {
+      const idKey = String(ev.id);
+      if (seenIds.has(idKey)) continue;
+      seenIds.add(idKey);
+    }
+    const tId = String(ev.ticket_id || '');
+    const ts = new Date(ev.created_at).getTime();
+    const prevTs = lastByTicket.get(tId);
+    if (tId && prevTs !== undefined && Math.abs(ts - prevTs) < 5000) {
+      continue;
+    }
+    if (tId) lastByTicket.set(tId, ts);
+    dedupedEvents.push(ev);
+  }
+
+  // Build monthly buckets matching either [startDateStr..endDateStr] or 12 months of `year`
+  const parseYm = (ymd) => {
+    if (!ymd || typeof ymd !== 'string') return null;
+    const m = ymd.match(/^(\d{4})-(\d{2})/);
+    if (!m) return null;
+    return { year: Number(m[1]), monthIndex: Number(m[2]) - 1 };
+  };
+
+  let startYm = parseYm(startDateStr);
+  let endYm = parseYm(endDateStr);
+  if (!startYm || !endYm) {
+    const targetYear =
+      year != null
+        ? Number(year)
+        : new Date(Date.now() + MANILA_OFFSET_MS).getUTCFullYear();
+    startYm = { year: targetYear, monthIndex: 0 };
+    endYm = { year: targetYear, monthIndex: 11 };
+  }
+
+  const fromIdx = Math.min(startYm.year * 12 + startYm.monthIndex, endYm.year * 12 + endYm.monthIndex);
+  const toIdx = Math.max(startYm.year * 12 + startYm.monthIndex, endYm.year * 12 + endYm.monthIndex);
+  const multiYear = Math.floor(fromIdx / 12) !== Math.floor(toIdx / 12);
+
+  const monthlyTrend = [];
+  const bucketMap = new Map();
+  for (let m = fromIdx; m <= toIdx; m++) {
+    const y = Math.floor(m / 12);
+    const mIdx = m % 12;
+    const key = `${y}-${String(mIdx + 1).padStart(2, '0')}`;
+    const bucket = {
+      monthKey: key,
+      monthIndex: mIdx,
+      month: multiYear ? `${MONTH_SHORT[mIdx]} '${String(y).slice(-2)}` : MONTH_SHORT[mIdx],
+      fullName: MONTH_FULL[mIdx],
+      year: y,
+      reopenEvents: 0,
+    };
+    monthlyTrend.push(bucket);
+    bucketMap.set(key, bucket);
+  }
+
+  for (const ev of dedupedEvents) {
+    const manila = new Date(new Date(ev.created_at).getTime() + MANILA_OFFSET_MS);
+    const key = `${manila.getUTCFullYear()}-${String(manila.getUTCMonth() + 1).padStart(2, '0')}`;
+    const bucket = bucketMap.get(key);
+    if (bucket) bucket.reopenEvents += 1;
+  }
+
+  return {
+    totalReopenEvents: dedupedEvents.length,
+    events: dedupedEvents,
+    monthlyTrend,
+  };
+}
+
+/**
  * Computes comprehensive analytics datasets from genuine Supabase ticket, department,
  * and IT Support profile records. Never fabricates metrics or counts Pending Resolution as Resolved.
  */
 export function computeReportsAnalytics(
   tickets = [],
-  { departments = [], technicians = [], role = 'super_admin', companyId = null } = {}
+  {
+    departments = [],
+    technicians = [],
+    activities = [],
+    range = null,
+    role = 'super_admin',
+    companyId = null,
+  } = {}
 ) {
   const scopedTickets = filterTicketsByScopeAndDate(tickets, { role, companyId });
   const totalVolume = scopedTickets.length;
 
   // 1. KPIs (Strict business rule: only status === 'Resolved' counts as Resolved)
   const resolvedCount = scopedTickets.filter((t) => t.status === 'Resolved').length;
+  const reopenedCount = scopedTickets.filter((t) => t.status === 'Reopened').length;
   const pendingBacklog = scopedTickets.filter((t) => t.status !== 'Resolved').length;
   const resolutionRate = totalVolume > 0 ? Math.round((resolvedCount / totalVolume) * 100) : 0;
   const hardwarePrinterCount = scopedTickets.filter((t) => {
@@ -1595,19 +1954,29 @@ export function computeReportsAnalytics(
     return catName.includes('printer') || catName.includes('hardware');
   }).length;
 
-  // 2. Status Distribution (New, In Progress, Pending Resolution, Resolved — zero Closed)
+  const reopenMetrics = computeReopenEventsMetrics(activities, tickets, {
+    startUtcIso: range?.startUtcIso || null,
+    endUtcIso: range?.endUtcIso || null,
+    startDateStr: range?.startDateStr || null,
+    endDateStr: range?.endDateStr || null,
+    role,
+    companyId,
+  });
+
+  // 2. Status Distribution (New, In Progress, Pending Resolution, Reopened, Resolved — zero Closed)
   const statusCounts = {
     New: 0,
     'In Progress': 0,
     'Pending Resolution': 0,
+    Reopened: 0,
     Resolved: 0,
   };
   scopedTickets.forEach((t) => {
     if (t.status === 'New') statusCounts.New += 1;
     else if (t.status === 'In Progress') statusCounts['In Progress'] += 1;
     else if (t.status === 'Pending Resolution') statusCounts['Pending Resolution'] += 1;
+    else if (t.status === 'Reopened') statusCounts.Reopened += 1;
     else if (t.status === 'Resolved') statusCounts.Resolved += 1;
-    else if (t.status === 'Reopened') statusCounts.New += 1;
   });
 
   const statusItems = ANALYTICS_STATUS_CONFIG.map((cfg) => {
@@ -1731,7 +2100,10 @@ export function computeReportsAnalytics(
       resolutionRate,
       pendingBacklog,
       hardwarePrinterCount,
+      reopenedCount,
+      totalReopenEvents: reopenMetrics.totalReopenEvents,
     },
+    reopenedMonthlyTrend: reopenMetrics.monthlyTrend,
     statusDistribution: {
       total: totalVolume,
       items: statusItems,
@@ -1903,27 +2275,85 @@ export async function fetchReportsAnalyticsData(
       .eq('roles.slug', 'it_support')
       .order('first_name', { ascending: true });
 
-    const [tRes, dRes, techRes] = await Promise.all([ticketQuery, deptQuery, techQuery]);
+    // All scoped tickets (regardless of created_at) needed to compute live 'Returned for Review' queue count
+    // and scope ticket_activity events created within the reporting period
+    const allTicketsQuery = client
+      .from('tickets')
+      .select(`
+        id,
+        status,
+        department_id,
+        requester_id,
+        departments(id, company_id),
+        requester:profiles!requester_id(id, company_id)
+      `);
+
+    let activityQuery = client
+      .from('ticket_activity')
+      .select('id, ticket_id, activity_type, old_value, new_value, description, created_at')
+      .in('activity_type', ['ticket_returned', 'ticket_reopened', 'status_change', 'status_changed'])
+      .order('created_at', { ascending: false });
+
+    if (range.startUtcIso) activityQuery = activityQuery.gte('created_at', range.startUtcIso);
+    if (range.endUtcIso) activityQuery = activityQuery.lte('created_at', range.endUtcIso);
+
+    const [tRes, dRes, techRes, allTRes, actRes] = await Promise.all([
+      ticketQuery,
+      deptQuery,
+      techQuery,
+      allTicketsQuery,
+      activityQuery,
+    ]);
 
     if (tRes.error) throw tRes.error;
+
+    const allTicketsList = Array.isArray(allTRes?.data) ? allTRes.data : tRes.data || [];
+    const activityList = Array.isArray(actRes?.data) ? actRes.data : [];
 
     const computed = computeReportsAnalytics(tRes.data || [], {
       departments: dRes.data || [],
       technicians: techRes.data || [],
+      activities: activityList,
+      range,
       role,
       companyId,
     });
+
+    // Live Reopened count uses ALL currently active Reopened tickets in scope
+    const liveScopedAll = filterTicketsByScopeAndDate(allTicketsList, { role, companyId });
+    const liveReopenedCount = liveScopedAll.filter((t) => t.status === 'Reopened').length;
+    const reopenMetrics = computeReopenEventsMetrics(activityList, allTicketsList, {
+      startUtcIso: range?.startUtcIso || null,
+      endUtcIso: range?.endUtcIso || null,
+      startDateStr: range?.startDateStr || null,
+      endDateStr: range?.endDateStr || null,
+      role,
+      companyId,
+    });
+
+    const reopenByMonth = new Map(
+      (reopenMetrics.monthlyTrend || []).map((m) => [m.monthKey, m.reopenEvents])
+    );
 
     const monthlyTrends = computeMonthlyTicketTrends(computed.tickets, {
       startDateStr: range?.startDateStr,
       endDateStr: range?.endDateStr,
       role,
       companyId,
-    });
+    }).map((m) => ({
+      ...m,
+      reopenEvents: reopenByMonth.get(m.monthKey) || 0,
+    }));
 
     return {
       data: {
         ...computed,
+        kpis: {
+          ...computed.kpis,
+          reopenedCount: liveReopenedCount,
+          totalReopenEvents: reopenMetrics.totalReopenEvents,
+        },
+        reopenedMonthlyTrend: reopenMetrics.monthlyTrend,
         monthlyTrends,
         range,
       },

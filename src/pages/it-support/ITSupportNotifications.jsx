@@ -11,6 +11,7 @@ import {
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import NotificationItemCard from '../../components/notifications/NotificationItemCard';
+import AnimatedNumber from '../../components/ui/AnimatedNumber';
 import { useHelpdesk } from '../../context/useHelpdesk';
 import {
   getNotificationCategoryMeta,
@@ -18,6 +19,15 @@ import {
 } from '../../services/notificationService';
 
 const PAGE_SIZE = 15;
+
+const CORE_NOTIFICATION_CATEGORIES = [
+  'New Ticket',
+  'Ticket Assigned',
+  'Ticket Updated',
+  'Resolution Ready for Review',
+  'Resolution Confirmed',
+  'Resolution Rejected / Reopened',
+];
 
 export default function ITSupportNotifications() {
   const {
@@ -27,6 +37,7 @@ export default function ITSupportNotifications() {
     toggleRead,
     markAllAsRead,
     refreshNotifications,
+    openTicketDrawer,
   } = useHelpdesk();
 
   const [filter, setFilter] = useState('all'); // 'all' | 'unread'
@@ -51,12 +62,12 @@ export default function ITSupportNotifications() {
   }, [refreshNotifications]);
 
   const categoryOptions = useMemo(() => {
-    const labels = new Set();
+    const labels = new Set(CORE_NOTIFICATION_CATEGORIES);
     notifications.forEach((n) => {
-      const label = n.categoryMeta?.label || getNotificationCategoryMeta(n.type).label;
+      const label = getNotificationCategoryMeta(n.type, n.title).label;
       if (label) labels.add(label);
     });
-    return Array.from(labels).sort();
+    return Array.from(labels);
   }, [notifications]);
 
   const filteredNotifications = useMemo(() => {
@@ -64,7 +75,7 @@ export default function ITSupportNotifications() {
     return notifications.filter((n) => {
       if (filter === 'unread' && (n.is_read || n.read)) return false;
       if (categoryFilter !== 'All') {
-        const label = n.categoryMeta?.label || getNotificationCategoryMeta(n.type).label;
+        const label = getNotificationCategoryMeta(n.type, n.title).label;
         if (label !== categoryFilter) return false;
       }
       if (q) {
@@ -111,7 +122,7 @@ export default function ITSupportNotifications() {
             </h1>
             {unreadNotificationCount > 0 && (
               <span className="px-2 py-0.5 rounded-[4px] bg-red-50 text-[#ed1c24] border border-red-200 text-xs font-semibold tabular-nums">
-                {unreadNotificationCount} unread
+                <AnimatedNumber value={unreadNotificationCount} /> unread
               </span>
             )}
           </div>
@@ -181,7 +192,7 @@ export default function ITSupportNotifications() {
                     : 'text-[#6b7280] hover:text-[#111827]'
                 }`}
               >
-                All ({notifications.length})
+                All (<AnimatedNumber value={notifications.length} triggerKey={filter} />)
               </button>
               <button
                 type="button"
@@ -195,7 +206,7 @@ export default function ITSupportNotifications() {
                     : 'text-[#6b7280] hover:text-[#111827]'
                 }`}
               >
-                Unread ({unreadNotificationCount})
+                Unread (<AnimatedNumber value={unreadNotificationCount} triggerKey={filter} />)
               </button>
             </div>
 
@@ -304,6 +315,7 @@ export default function ITSupportNotifications() {
                       role="it_support"
                       onMarkRead={markAsRead}
                       onToggleRead={toggleRead}
+                      onOpenTicket={openTicketDrawer}
                     />
                   ))}
                 </ul>

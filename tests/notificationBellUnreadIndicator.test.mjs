@@ -300,7 +300,7 @@ test('6. Realtime Subscription: subscribeToNotificationChanges registers table l
     () => {
       changeFired = true;
     },
-    { channelPrefix: 'test-notifs', filter: 'user_id=eq.user-001', debounceMs: 10 },
+    { channelPrefix: 'test-notifs', filter: 'user_id=eq.7c9e6679-7425-40de-944b-e07fc1f90ae7', debounceMs: 10 },
     db
   );
 
@@ -308,7 +308,7 @@ test('6. Realtime Subscription: subscribeToNotificationChanges registers table l
   assert.equal(channels.length, 1, 'Must register exactly 1 realtime channel');
   assert.match(channels[0].name, /^test-notifs-/);
   assert.equal(channels[0].handlers[0].config.table, 'notifications');
-  assert.equal(channels[0].handlers[0].config.filter, 'user_id=eq.user-001');
+  assert.equal(channels[0].handlers[0].config.filter, 'user_id=eq.7c9e6679-7425-40de-944b-e07fc1f90ae7');
 
   // Invoke channel callback
   channels[0].handlers[0].callback({ eventType: 'INSERT' });
@@ -331,11 +331,15 @@ test('7. Topbar Bell Indicator Across All 4 Roles: Super Admin, Admin, IT Suppor
   assert.match(content, /case 'it_support':\s*return '\/it-support\/notifications'/, 'IT Support links to /it-support/notifications');
   assert.match(content, /default:\s*return '\/notifications'/, 'End User links to /notifications');
 
+  const dropdownPath = path.join(rootDir, 'src/components/notifications/NotificationDropdown.jsx');
+  const dropdownContent = fs.readFileSync(dropdownPath, 'utf8');
+
   // Indicator condition
-  assert.match(content, /unreadNotificationCount\s*>\s*0/, 'Red indicator must strictly depend on unreadNotificationCount > 0');
-  assert.match(content, /data-testid="notification-unread-dot"/, 'Must provide accessible unread indicator marker');
-  assert.match(content, /bg-\[#ed1c24\]/, 'Red indicator must use Linaheim primary red #ed1c24');
-  assert.match(content, /rounded-full/, 'Red indicator must be circular dot');
+  assert.match(content, /unreadCount=\{unreadNotificationCount\}/, 'Topbar passes unreadNotificationCount to NotificationDropdown');
+  assert.match(dropdownContent, /unreadCount\s*>\s*0/, 'Red indicator must strictly depend on unreadCount > 0');
+  assert.match(dropdownContent, /data-testid="notification-unread-dot"/, 'Must provide accessible unread indicator marker');
+  assert.match(dropdownContent, /bg-\[#ed1c24\]/, 'Red indicator must use Linaheim primary red #ed1c24');
+  assert.match(dropdownContent, /rounded-full/, 'Red indicator must be circular badge');
 
   // No automatic mark-as-read on bell click
   assert.doesNotMatch(content, /onClick=.*markAsRead/, 'Must NOT mark notifications read merely by clicking the bell link');

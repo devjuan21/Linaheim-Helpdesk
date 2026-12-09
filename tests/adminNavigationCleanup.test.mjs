@@ -64,9 +64,9 @@ test('2. Topbar & AccountDropdown: Sole Authoritative Location for Profile & Sig
   const topbarContent = fs.readFileSync(topbarPath, 'utf8');
   const dropdownContent = fs.readFileSync(dropdownPath, 'utf8');
 
-  // Topbar contains page title, notifications icon, and AccountDropdown
+  // Topbar contains page title, notifications bell dropdown, and AccountDropdown
   assert.match(topbarContent, /currentTitle/, 'Topbar must display current page title');
-  assert.match(topbarContent, /<Bell/, 'Topbar must display notifications bell');
+  assert.match(topbarContent, /<NotificationDropdown/, 'Topbar must display notifications bell dropdown');
   assert.match(topbarContent, /<AccountDropdown/, 'Topbar must include AccountDropdown');
 
   // AccountDropdown contains profile info, My Account Profile, and Sign Out

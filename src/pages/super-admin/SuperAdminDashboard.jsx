@@ -15,23 +15,32 @@ import {
   Layers,
 } from 'lucide-react';
 import Card from '../../components/ui/Card';
+import AnimatedNumber from '../../components/ui/AnimatedNumber';
 import StatusBadge from '../../components/ui/StatusBadge';
 import PriorityBadge from '../../components/ui/PriorityBadge';
 import { fetchDashboardMetrics, fetchAdminTickets, fetchAuditLogs } from '../../services/admin/adminService';
 import MonthlyTicketOverviewChart from '../../components/dashboard/MonthlyTicketOverviewChart';
 import CategoryDistributionPieChart from '../../components/dashboard/CategoryDistributionPieChart';
-import { subscribeToTicketChanges, subscribeToAuditLogChanges } from '../../services/realtimeService';
+import ReturnedTicketAnalyticsCard from '../../components/dashboard/ReturnedTicketAnalyticsCard';
+import {
+  subscribeToTicketChanges,
+  subscribeToTicketActivity,
+  subscribeToAuditLogChanges,
+} from '../../services/realtimeService';
+import TicketDetailDrawer from '../../components/tickets/TicketDetailDrawer';
 
 export default function SuperAdminDashboard() {
   const [metrics, setMetrics] = useState(null);
   const [recentTickets, setRecentTickets] = useState([]);
   const [recentAudits, setRecentAudits] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [selectedTicketId, setSelectedTicketId] = useState(null);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
-    async function loadData() {
-      setIsLoading(true);
+    async function loadData({ silent = false } = {}) {
+      if (!silent) setIsLoading(true);
       try {
         const [metricData, ticketRes, auditRes] = await Promise.all([
           fetchDashboardMetrics('super_admin'),
@@ -45,7 +54,7 @@ export default function SuperAdminDashboard() {
           setRecentAudits(auditRes.data || []);
         }
       } finally {
-        if (isMounted) setIsLoading(false);
+        if (isMounted && !silent) setIsLoading(false);
       }
     }
 
@@ -54,24 +63,32 @@ export default function SuperAdminDashboard() {
     // Real-time synchronization when tickets or audit logs update in Supabase
     const unsubTickets = subscribeToTicketChanges(
       () => {
-        if (isMounted) loadData();
+        if (isMounted) loadData({ silent: true });
       },
       { channelPrefix: 'super-admin-dashboard' }
     );
 
     const unsubAudits = subscribeToAuditLogChanges(
       () => {
-        if (isMounted) loadData();
+        if (isMounted) loadData({ silent: true });
       },
       { channelPrefix: 'super-admin-audits' }
+    );
+
+    const unsubActivity = subscribeToTicketActivity(
+      () => {
+        if (isMounted) loadData({ silent: true });
+      },
+      { debounceMs: 250 }
     );
 
     return () => {
       isMounted = false;
       unsubTickets();
       unsubAudits();
+      unsubActivity();
     };
-  }, []);
+  }, [refreshTick]);
 
   const stats = [
     {
@@ -157,7 +174,7 @@ export default function SuperAdminDashboard() {
                   {/* Bottom Row: Left-Aligned Number on Identical Vertical Baseline */}
                   <div className="mt-auto pt-2 flex items-baseline justify-start w-full">
                     <div className="text-2xl font-bold text-[#1E293B] group-hover:text-[#C1121F] transition-colors leading-none tracking-tight tabular-nums">
-                      {isLoading ? '...' : s.value}
+                      {isLoading ? '...' : <AnimatedNumber value={s.value} />}
                     </div>
                   </div>
                 </div>
@@ -166,6 +183,16 @@ export default function SuperAdminDashboard() {
           );
         })}
       </div>
+
+      {/* Reopened Ticket Analytics */}
+      <ReturnedTicketAnalyticsCard
+        role="super_admin"
+        awaitingReviewCount={metrics?.reopened ?? 0}
+        totalReopenEvents={metrics?.totalReopenEvents ?? 0}
+        resolvedCount={metrics?.resolved ?? 0}
+        monthlyTrend={metrics?.reopenedMonthlyTrend ?? []}
+        isLoading={isLoading}
+      />
 
       {/* Monthly Ticket Overview Grouped Bar Chart */}
       <MonthlyTicketOverviewChart
@@ -368,19 +395,29 @@ export default function SuperAdminDashboard() {
                 <th className="py-2.5 px-3">Priority</th>
                 <th className="py-2.5 px-3">Status</th>
                 <th className="py-2.5 px-3">Assigned IT</th>
-                <th className="py-2.5 px-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F1F5F9]">
               {recentTickets.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-6 text-center text-[#94A3B8]">
+                  <td colSpan={6} className="py-6 text-center text-[#94A3B8]">
                     No tickets available.
                   </td>
                 </tr>
               ) : (
                 recentTickets.map((t) => (
-                  <tr key={t.id} className="hover:bg-[#FEF2F2]/40 transition-colors">
+                  <tr
+                    key={t.id}
+                    tabIndex={0}
+                    onClick={() => setSelectedTicketId(t.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedTicketId(t.id);
+                      }
+                    }}
+                    className="hover:bg-[#FEF2F2]/40 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ed1c24] focus:bg-red-50/40"
+                  >
                     <td className="py-3 px-3 font-mono font-semibold text-[#1E293B]">
                       {t.ticket_number || t.id.slice(0, 8)}
                     </td>
@@ -402,14 +439,6 @@ export default function SuperAdminDashboard() {
                         ? `${t.assignee.first_name} ${t.assignee.last_name || ''}`
                         : <span className="text-amber-600 font-medium italic">Unassigned</span>}
                     </td>
-                    <td className="py-3 px-3 text-right">
-                      <Link
-                        to={`/super-admin/tickets/${t.id}`}
-                        className="text-xs font-semibold text-[#C1121F] hover:text-[#ED1C24] hover:underline"
-                      >
-                        Manage
-                      </Link>
-                    </td>
                   </tr>
                 ))
               )}
@@ -417,6 +446,13 @@ export default function SuperAdminDashboard() {
           </table>
         </div>
       </Card>
+
+      <TicketDetailDrawer
+        isOpen={Boolean(selectedTicketId)}
+        ticketId={selectedTicketId}
+        onClose={() => setSelectedTicketId(null)}
+        onTicketUpdated={() => setRefreshTick((k) => k + 1)}
+      />
     </div>
   );
 }

@@ -1,12 +1,28 @@
-import React, { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Outlet, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import { useSidebar } from '../../context/SidebarContext';
+import { useHelpdesk } from '../../context/useHelpdesk';
+import { useAuth } from '../../context/useAuth';
+import { getNotificationTicketsListPath } from '../../services/notificationService';
+import TicketDetailDrawer from '../tickets/TicketDetailDrawer';
 
 export default function EndUserLayout() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const { isCollapsed } = useSidebar();
+  const navigate = useNavigate();
+  const { role } = useAuth();
+  const { activeDrawerTicketId, closeTicketDrawer, refreshUserTickets } = useHelpdesk();
+
+  useEffect(() => {
+    if (!activeDrawerTicketId) return;
+    const targetPath = getNotificationTicketsListPath({ ticket_id: activeDrawerTicketId }, role);
+    closeTicketDrawer();
+    if (targetPath) {
+      navigate(targetPath);
+    }
+  }, [activeDrawerTicketId, role, closeTicketDrawer, navigate]);
 
   return (
     <div className="min-h-screen bg-[#f9fafb] flex flex-col antialiased">
@@ -35,6 +51,14 @@ export default function EndUserLayout() {
           <Outlet />
         </main>
       </div>
+
+      {/* Global Ticket Detail Side Panel (opened from Toast View & Notification Bell/Pages) */}
+      <TicketDetailDrawer
+        isOpen={Boolean(activeDrawerTicketId)}
+        ticketId={activeDrawerTicketId}
+        onClose={closeTicketDrawer}
+        onTicketUpdated={() => refreshUserTickets && refreshUserTickets()}
+      />
     </div>
   );
 }

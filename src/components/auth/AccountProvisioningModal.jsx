@@ -69,6 +69,7 @@ export default function AccountProvisioningModal({ isOpen, onClose, onUserProvis
   const [customPassword, setCustomPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showCustomPassword, setShowCustomPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   // Submission & Feedback State
   const [isLoading, setIsLoading] = useState(false);
@@ -457,49 +458,48 @@ export default function AccountProvisioningModal({ isOpen, onClose, onUserProvis
           {passwordMode === 'auto' ? (
             /* Option 1: Automatically Generate 8-Character Alphanumeric Temporary Password */
             <div className="p-3.5 rounded-[8px] border border-gray-200 bg-gray-50/70 space-y-2.5">
+              <span className="text-[11px] font-semibold text-gray-600 uppercase tracking-wider block">
+                Generated 8-Character Alphanumeric Temporary Password
+              </span>
+
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div>
-                  <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block">
-                    Generated 8-Character Alphanumeric Temporary Password
+                <div className="inline-flex items-center justify-between gap-2 h-9 px-3 bg-white border border-gray-200 rounded-[6px] min-w-[168px]">
+                  <span
+                    data-testid="generated-password-display"
+                    className="font-mono text-sm font-bold tracking-[0.14em] text-gray-900 select-all"
+                  >
+                    {showGeneratedPassword ? generatedPassword : '••••••••'}
                   </span>
-                  <div className="mt-1 flex items-center gap-2">
-                    <span
-                      data-testid="generated-password-display"
-                      className="font-mono text-lg font-bold tracking-widest text-gray-900 bg-white px-3 py-1 rounded-lg border border-gray-200 select-all"
-                    >
-                      {showGeneratedPassword ? generatedPassword : '••••••••'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowGeneratedPassword((prev) => !prev)}
-                      className="p-1.5 rounded-lg text-gray-500 hover:text-gray-800 hover:bg-gray-200/60 transition-colors cursor-pointer"
-                      title={showGeneratedPassword ? 'Hide password' : 'Show password'}
-                      aria-label={showGeneratedPassword ? 'Hide generated password' : 'Show generated password'}
-                    >
-                      {showGeneratedPassword ? (
-                        <EyeOff className="w-4 h-4" />
-                      ) : (
-                        <Eye className="w-4 h-4" />
-                      )}
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowGeneratedPassword((prev) => !prev)}
+                    className="p-1 -mr-1 rounded text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+                    title={showGeneratedPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showGeneratedPassword ? 'Hide generated password' : 'Show generated password'}
+                  >
+                    {showGeneratedPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
                 </div>
 
-                <div className="flex items-center gap-2 self-start sm:self-center">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     disabled={isLoading}
                     onClick={handleRegeneratePassword}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-[6px] text-xs font-semibold bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-50"
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
+                    <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                     <span>Regenerate</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={handleCopyPassword}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                    className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-[6px] text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                       copiedPassword
                         ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
                         : 'bg-[#ed1c24] border-[#ed1c24] text-white hover:bg-[#c1121f]'
@@ -507,12 +507,12 @@ export default function AccountProvisioningModal({ isOpen, onClose, onUserProvis
                   >
                     {copiedPassword ? (
                       <>
-                        <Check className="w-3.5 h-3.5" />
+                        <Check className="w-3.5 h-3.5 shrink-0" />
                         <span>Copied</span>
                       </>
                     ) : (
                       <>
-                        <Copy className="w-3.5 h-3.5" />
+                        <Copy className="w-3.5 h-3.5 shrink-0" />
                         <span>Copy Password</span>
                       </>
                     )}
@@ -527,7 +527,7 @@ export default function AccountProvisioningModal({ isOpen, onClose, onUserProvis
           ) : (
             /* Option 2: Custom Temporary Password with Confirmation & Validation */
             <div className="space-y-3 p-3.5 rounded-[8px] border border-gray-200 bg-gray-50/70">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start text-xs">
                 <FormField label="Temporary Password" required>
                   <div className="relative">
                     <Input
@@ -536,6 +536,7 @@ export default function AccountProvisioningModal({ isOpen, onClose, onUserProvis
                       value={customPassword}
                       onChange={(e) => setCustomPassword(e.target.value)}
                       disabled={isLoading}
+                      className="pr-10 focus:ring-0"
                       required
                     />
                     <button
@@ -555,14 +556,30 @@ export default function AccountProvisioningModal({ isOpen, onClose, onUserProvis
                 </FormField>
 
                 <FormField label="Confirm Password" required>
-                  <Input
-                    type={showCustomPassword ? 'text' : 'password'}
-                    placeholder="Re-enter password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    disabled={isLoading}
-                    required
-                  />
+                  <div className="relative">
+                    <Input
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      placeholder="Re-enter password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      disabled={isLoading}
+                      className="pr-10 focus:ring-0"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((prev) => !prev)}
+                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 cursor-pointer"
+                      tabIndex={-1}
+                      aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
                 </FormField>
               </div>
 

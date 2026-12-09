@@ -32,8 +32,12 @@ import {
   submitTicketResolution,
   postTechnicianMessage,
   uploadTicketAttachment,
+  validateAttachmentFile,
 } from '../../services/itSupportService';
+import { ATTACHMENT_CONFIG } from '../../data/categories';
 import TicketAttachmentsSection from '../../components/tickets/TicketAttachmentsSection';
+import { formatAttachmentSize } from '../../components/tickets/NoteAttachmentsList';
+import { subscribeToTicketStream } from '../../services/realtimeService';
 
 export default function ITSupportTicketWorkspace() {
   const { ticketId } = useParams();
@@ -56,9 +60,12 @@ export default function ITSupportTicketWorkspace() {
   const [isResolutionModalOpen, setIsResolutionModalOpen] = useState(false);
   const [resolutionSummary, setResolutionSummary] = useState('');
   const [resolutionInternalNotes, setResolutionInternalNotes] = useState('');
+  const [resolutionFiles, setResolutionFiles] = useState([]);
+  const [pendingResolutionMessageId, setPendingResolutionMessageId] = useState(null);
   const [isSubmittingResolution, setIsSubmittingResolution] = useState(false);
   const [resolutionError, setResolutionError] = useState('');
   const [isEscalationCompleted, setIsEscalationCompleted] = useState(false);
+  const resolutionFileInputRef = useRef(null);
 
   // Pending Modal states
   const [isPendingModalOpen, setIsPendingModalOpen] = useState(false);
@@ -112,6 +119,14 @@ export default function ITSupportTicketWorkspace() {
   useEffect(() => {
     loadWorkspace();
   }, [loadWorkspace]);
+
+  useEffect(() => {
+    if (!ticketId || !profile?.id) return undefined;
+    const unsubscribe = subscribeToTicketStream(ticketId, () => {
+      loadWorkspace({ silent: true });
+    });
+    return () => unsubscribe();
+  }, [ticketId, profile?.id, loadWorkspace]);
 
   // Handle Quick Status Transitions: In Progress
   const handleStartWorking = async () => {
@@ -175,22 +190,101 @@ export default function ITSupportTicketWorkspace() {
     }
   };
 
+  const handleSelectResolutionFiles = (e) => {
+    const incoming = Array.from(e.target.files || []);
+    if (resolutionFileInputRef.current) resolutionFileInputRef.current.value = '';
+    if (incoming.length === 0) return;
+
+    const validToAdd = [];
+    const errors = [];
+    for (const file of incoming) {
+      const check = validateAttachmentFile(file);
+      if (!check.isValid) {
+        errors.push(`${file.name}: ${check.error}`);
+      } else {
+        validToAdd.push(file);
+      }
+    }
+
+    if (errors.length > 0) {
+      setResolutionError(errors.join(' | '));
+    } else {
+      setResolutionError('');
+    }
+
+    if (validToAdd.length > 0) {
+      setResolutionFiles((prev) => {
+        const seen = new Set(prev.map((f) => `${f.name}:${f.size}:${f.lastModified}`));
+        const next = [...prev];
+        for (const f of validToAdd) {
+          const key = `${f.name}:${f.size}:${f.lastModified}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            next.push(f);
+          }
+        }
+        return next;
+      });
+    }
+  };
+
   // Handle Resolution Submission
   const handleSubmitResolution = async (e) => {
     e.preventDefault();
-    if (!resolutionSummary.trim()) {
+    if (isSubmittingResolution) return;
+
+    if (!pendingResolutionMessageId && !resolutionSummary.trim()) {
       setResolutionError('Please enter a resolution summary describing how the issue was fixed.');
       return;
     }
 
-    if (ticket?.status === 'Pending' && !isEscalationCompleted) {
+    if (!pendingResolutionMessageId && ticket?.status === 'Pending' && !isEscalationCompleted) {
       setResolutionError('Per approved workflow, escalated tickets must not be prematurely marked Resolved without verifying escalation work completion.');
       return;
+    }
+
+    for (const file of resolutionFiles) {
+      const check = validateAttachmentFile(file);
+      if (!check.isValid) {
+        setResolutionError(`${file.name}: ${check.error}`);
+        return;
+      }
     }
 
     setIsSubmittingResolution(true);
     setResolutionError('');
     try {
+      if (pendingResolutionMessageId) {
+        const failed = [];
+        let lastErr = '';
+        for (const file of resolutionFiles) {
+          const upRes = await uploadTicketAttachment(ticketId, profile.id, file, {
+            isInternal: false,
+            messageId: pendingResolutionMessageId,
+          });
+          if (!upRes.success) {
+            failed.push(file);
+            lastErr = upRes.error || `Failed to upload "${file.name}".`;
+          }
+        }
+        if (failed.length > 0) {
+          setResolutionFiles(failed);
+          setResolutionError(`${failed.length} evidence file(s) failed: ${lastErr}`);
+          return;
+        }
+        setPendingResolutionMessageId(null);
+        setIsResolutionModalOpen(false);
+        setResolutionSummary('');
+        setResolutionInternalNotes('');
+        setResolutionFiles([]);
+        setFeedback({
+          type: 'success',
+          message: 'Resolution evidence uploaded. Ticket is Pending Resolution.',
+        });
+        loadWorkspace({ silent: true });
+        return;
+      }
+
       const res = await submitTicketResolution(ticketId, profile.id, {
         resolutionSummary: resolutionSummary.trim(),
         internalNotes: resolutionInternalNotes.trim(),
@@ -198,17 +292,25 @@ export default function ITSupportTicketWorkspace() {
         requesterId: ticket?.requester_id,
         ticketNumber: ticket?.ticket_number,
         escalationCompleted: isEscalationCompleted,
+        files: resolutionFiles,
       });
 
       if (res.success) {
         setIsResolutionModalOpen(false);
         setResolutionSummary('');
         setResolutionInternalNotes('');
+        setResolutionFiles([]);
+        setPendingResolutionMessageId(null);
         setFeedback({
           type: 'success',
           message:
             'Resolution submitted. Ticket is now Pending Resolution, awaiting End-User confirmation.',
         });
+        loadWorkspace({ silent: true });
+      } else if (res.partialFailure && res.resolutionMessage?.id) {
+        setPendingResolutionMessageId(res.resolutionMessage.id);
+        setResolutionFiles(res.failedFiles || []);
+        setResolutionError(res.error || 'Some evidence files failed to upload.');
         loadWorkspace({ silent: true });
       } else {
         setResolutionError(res.error || 'Failed to submit resolution.');
@@ -945,32 +1047,91 @@ export default function ITSupportTicketWorkspace() {
             </div>
           )}
 
-          <div className="space-y-1.5">
-            <label className="font-bold text-gray-900 block">
-              Resolution Summary (Required, Visible to End-User) *
-            </label>
-            <textarea
-              rows={4}
-              required
-              placeholder="Explain the technical resolution clearly to the requester..."
-              value={resolutionSummary}
-              onChange={(e) => setResolutionSummary(e.target.value)}
-              className="w-full p-2.5 border border-gray-300 rounded-lg text-xs focus:outline-none focus:border-[#ed1c24] focus:ring-1 focus:ring-[#ed1c24]"
-            />
-          </div>
+          {!pendingResolutionMessageId && (
+            <>
+              <div className="space-y-1.5">
+                <label className="font-bold text-gray-900 block">
+                  Resolution Summary (Required, Visible to End-User) *
+                </label>
+                <textarea
+                  rows={4}
+                  required
+                  placeholder="Explain the technical resolution clearly to the requester..."
+                  value={resolutionSummary}
+                  onChange={(e) => setResolutionSummary(e.target.value)}
+                  className="w-full p-2.5 border border-gray-300 rounded-lg text-xs focus:outline-none focus:border-[#ed1c24] focus:ring-1 focus:ring-[#ed1c24]"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="font-bold text-gray-700 flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-amber-600" />
+                  <span>Internal Technical Findings (Optional, Private Note)</span>
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="Record internal troubleshooting commands, root cause analysis, or config details (hidden from employee)..."
+                  value={resolutionInternalNotes}
+                  onChange={(e) => setResolutionInternalNotes(e.target.value)}
+                  className="w-full p-2.5 border border-amber-300 bg-amber-50/30 rounded-lg text-xs focus:outline-none focus:border-[#ed1c24] focus:ring-1 focus:ring-[#ed1c24]"
+                />
+              </div>
+            </>
+          )}
 
           <div className="space-y-1.5">
-            <label className="font-bold text-gray-700 flex items-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-amber-600" />
-              <span>Internal Technical Findings (Optional, Private Note)</span>
+            <label className="font-bold text-gray-700 block">
+              Resolution Attachments (Optional Evidence)
             </label>
-            <textarea
-              rows={3}
-              placeholder="Record internal troubleshooting commands, root cause analysis, or config details (hidden from employee)..."
-              value={resolutionInternalNotes}
-              onChange={(e) => setResolutionInternalNotes(e.target.value)}
-              className="w-full p-2.5 border border-amber-300 bg-amber-50/30 rounded-lg text-xs focus:outline-none focus:border-[#ed1c24] focus:ring-1 focus:ring-[#ed1c24]"
+            <input
+              ref={resolutionFileInputRef}
+              type="file"
+              multiple
+              accept={ATTACHMENT_CONFIG.acceptAttribute}
+              className="hidden"
+              onChange={handleSelectResolutionFiles}
             />
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={isSubmittingResolution}
+                onClick={() => resolutionFileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-gray-300 bg-white text-xs font-medium text-gray-700 hover:bg-gray-50 cursor-pointer disabled:opacity-50"
+              >
+                <Paperclip className="w-3.5 h-3.5 text-gray-500" />
+                <span>{resolutionFiles.length > 0 ? 'Add more evidence' : 'Attach evidence'}</span>
+              </button>
+              <span className="text-[11px] text-gray-400">
+                Max {ATTACHMENT_CONFIG.maxFileSizeLabel}
+              </span>
+            </div>
+            {resolutionFiles.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                {resolutionFiles.map((file, idx) => (
+                  <div
+                    key={`${file.name}-${file.size}-${file.lastModified}`}
+                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-gray-50 border border-gray-200 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Paperclip className="w-3.5 h-3.5 text-gray-500 shrink-0" />
+                      <span className="font-medium text-gray-800 truncate">{file.name}</span>
+                      <span className="text-gray-500 text-[11px] tabular-nums shrink-0">
+                        {formatAttachmentSize(file.size)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isSubmittingResolution}
+                      onClick={() => setResolutionFiles((prev) => prev.filter((_, i) => i !== idx))}
+                      aria-label={`Remove ${file.name}`}
+                      className="p-1 text-gray-400 hover:text-red-600 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
@@ -978,7 +1139,11 @@ export default function ITSupportTicketWorkspace() {
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => setIsResolutionModalOpen(false)}
+              onClick={() => {
+                setIsResolutionModalOpen(false);
+                setPendingResolutionMessageId(null);
+                setResolutionError('');
+              }}
             >
               Cancel
             </Button>
@@ -986,10 +1151,14 @@ export default function ITSupportTicketWorkspace() {
               type="submit"
               variant="primary"
               size="sm"
-              disabled={isSubmittingResolution || !resolutionSummary.trim() || (ticket?.status === 'Pending' && !isEscalationCompleted)}
+              disabled={isSubmittingResolution || (!pendingResolutionMessageId && (!resolutionSummary.trim() || (ticket?.status === 'Pending' && !isEscalationCompleted)))}
               className="bg-emerald-600 hover:bg-emerald-700 text-white"
             >
-              {isSubmittingResolution ? 'Submitting...' : 'Mark as Resolved'}
+              {isSubmittingResolution
+                ? 'Submitting...'
+                : pendingResolutionMessageId
+                ? 'Retry Evidence Upload'
+                : 'Submit for Confirmation'}
             </Button>
           </div>
         </form>

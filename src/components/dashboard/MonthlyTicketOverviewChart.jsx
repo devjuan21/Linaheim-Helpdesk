@@ -6,6 +6,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import Card from '../ui/Card';
+import { useEntranceProgress } from '../../hooks/useCountUp';
 import { fetchMonthlyTicketMetrics, calculateYAxisScale } from '../../services/admin/adminService';
 import { subscribeToTicketChanges } from '../../services/realtimeService';
 import { supabase } from '../../utils/supabase';
@@ -52,9 +53,11 @@ export default function MonthlyTicketOverviewChart({
   const [hoveredMonthIndex, setHoveredMonthIndex] = useState(null);
   const [hoveredMetricKey, setHoveredMetricKey] = useState(null);
 
-  const loadData = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setIsLoading(true);
+      setError(null);
+    }
     try {
       const res = await fetchMonthlyTicketMetrics({
         role,
@@ -63,20 +66,24 @@ export default function MonthlyTicketOverviewChart({
         client,
       });
       if (res.error && (!res.data || res.data.length === 0)) {
-        setError('Unable to load ticket statistics from database.');
+        if (!silent) setError('Unable to load ticket statistics from database.');
+      } else if (silent) {
+        setError(null);
       }
       setMonthlyData(res.data || []);
     } catch (err) {
-      setError(err.message || 'Failed to retrieve monthly ticket data.');
+      if (!silent) {
+        setError(err.message || 'Failed to retrieve monthly ticket data.');
+      }
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, [role, companyId, year, client]);
 
   useEffect(() => {
     loadData();
     const unsub = subscribeToTicketChanges(
-      () => loadData(),
+      () => loadData({ silent: true }),
       { channelPrefix: 'monthly-chart' },
       client
     );
@@ -115,6 +122,12 @@ export default function MonthlyTicketOverviewChart({
   const groupOffset = (colWidth - groupWidth) / 2;
 
   const currentYear = new Date().getFullYear();
+  const totalYearTickets = monthlyData.reduce((sum, m) => sum + (m.total || 0), 0);
+  const barProgress = useEntranceProgress({
+    active: !isLoading && totalYearTickets > 0,
+    duration: 850,
+    triggerKey: `${year}-${totalYearTickets}`,
+  });
 
   return (
     <Card className={`p-5 space-y-4 border border-gray-200 shadow-xs bg-white ${className}`}>
@@ -263,7 +276,7 @@ export default function MonthlyTicketOverviewChart({
                 // Heights calculated proportionally
                 const calcHeight = (val) => {
                   if (!val || val <= 0) return 1.5; // subtle 1.5px baseline cap for 0 counts
-                  return Math.max(3, (val / yMax) * plotHeight);
+                  return Math.max(1.5, Math.max(3, (val / yMax) * plotHeight) * barProgress);
                 };
 
                 const hInProgress = calcHeight(m.inProgress);

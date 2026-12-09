@@ -19,7 +19,12 @@ import {
 import Button from '../ui/Button';
 import StatusBadge from '../ui/StatusBadge';
 import PriorityBadge from '../ui/PriorityBadge';
+import NoteAttachmentsList from '../tickets/NoteAttachmentsList';
 import { fetchTicketFullAuditTrail } from '../../services/admin/auditLogService';
+import {
+  subscribeToTicketStream,
+  subscribeToAuditLogChanges,
+} from '../../services/realtimeService';
 
 function formatExactDateTime(ts) {
   if (!ts) return 'Not available';
@@ -52,6 +57,7 @@ export default function AuditDetailDrawer({
   const [isLoadingTrail, setIsLoadingTrail] = useState(false);
   const [trailData, setTrailData] = useState({
     timeline: [],
+    lastActivity: null,
     lastItSupportActivity: null,
     resolvedUsers: {},
   });
@@ -107,12 +113,33 @@ export default function AuditDetailDrawer({
     };
   }, [isOpen, ticketAudit?.ticketId, viewerRole]);
 
+  useEffect(() => {
+    if (!isOpen || !ticketAudit?.ticketId) return undefined;
+    let active = true;
+    const refreshSilently = async () => {
+      const res = await fetchTicketFullAuditTrail(ticketAudit.ticketId, viewerRole);
+      if (active) {
+        setTrailData(res);
+      }
+    };
+    const unsubStream = subscribeToTicketStream(ticketAudit.ticketId, refreshSilently);
+    const unsubAudit = subscribeToAuditLogChanges(refreshSilently, {
+      filter: `ticket_id=eq.${ticketAudit.ticketId}`,
+      debounceMs: 250,
+    });
+    return () => {
+      active = false;
+      unsubStream();
+      unsubAudit();
+    };
+  }, [isOpen, ticketAudit?.ticketId, viewerRole]);
+
   if (!isOpen || !ticketAudit) return null;
 
   const rolePrefix = viewerRole === 'super_admin' ? '/super-admin' : '/admin';
   const ticketRoute = `${rolePrefix}/tickets/${ticketAudit.ticketId}`;
 
-  const lastOverall = ticketAudit.lastActivity;
+  const lastOverall = trailData.lastActivity || ticketAudit.lastActivity || null;
   const lastItSupport =
     trailData.lastItSupportActivity || ticketAudit.lastItSupportActivity || null;
 
@@ -260,10 +287,12 @@ export default function AuditDetailDrawer({
                   <p className="font-semibold text-gray-900">{lastOverall.actionLabel}</p>
                   <p className="text-gray-700">{lastOverall.description}</p>
                   <p className="text-[11px] text-gray-600 pt-1">
-                    <strong>By:</strong> {lastOverall.actor.fullName} ({lastOverall.actor.roleLabel})
+                    <strong>By:</strong>{' '}
+                    {lastOverall.actorName || lastOverall.actor?.fullName || 'System'} (
+                    {lastOverall.actorRoleLabel || lastOverall.actor?.roleLabel || 'System'})
                   </p>
                   <p className="text-[11px] font-mono text-gray-500 tabular-nums">
-                    {formatExactDateTime(lastOverall.created_at)}
+                    {formatExactDateTime(lastOverall.createdAt || lastOverall.created_at)}
                   </p>
                 </div>
               ) : (
@@ -375,6 +404,10 @@ export default function AuditDetailDrawer({
                       <p className="text-gray-800 mt-1.5 leading-relaxed whitespace-pre-line">
                         {ev.description}
                       </p>
+
+                      {ev.categoryType === 'attachment' && ev.attachment?.storage_path && (
+                        <NoteAttachmentsList attachments={[ev.attachment]} compact={true} />
+                      )}
 
                       {(ev.previousValue || ev.newValue) && (
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] bg-white border border-gray-200 rounded px-2.5 py-1.5 font-mono">

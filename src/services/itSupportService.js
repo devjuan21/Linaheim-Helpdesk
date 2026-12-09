@@ -369,6 +369,7 @@ export async function submitTicketResolution(
     requesterId,
     ticketNumber,
     escalationCompleted = false,
+    files = [],
   },
   client = supabase
 ) {
@@ -378,6 +379,14 @@ export async function submitTicketResolution(
 
   if (!resolutionSummary || !resolutionSummary.trim()) {
     return { success: false, error: 'Resolution summary is required.' };
+  }
+
+  const fileList = Array.isArray(files) ? files.filter(Boolean) : [];
+  for (const file of fileList) {
+    const validation = validateAttachmentFile(file);
+    if (!validation.isValid) {
+      return { success: false, error: `${file.name || 'File'}: ${validation.error}` };
+    }
   }
 
   try {
@@ -411,9 +420,10 @@ export async function submitTicketResolution(
       };
     }
 
-    // Resolved or already Pending Resolution tickets cannot receive duplicate resolution submissions
+    // Resolved, Reopened (before Start Working), or already Pending Resolution tickets cannot receive duplicate resolution submissions
     if (
       ticket.status === 'Pending Resolution' ||
+      ticket.status === 'Reopened' ||
       ticket.status === 'Resolved' ||
       ticket.status === 'Closed'
     ) {
@@ -422,7 +432,9 @@ export async function submitTicketResolution(
         error:
           ticket.status === 'Pending Resolution'
             ? 'A resolution has already been submitted and is awaiting End-User confirmation.'
-            : 'Ticket is already Resolved. Status cannot be modified.',
+            : ticket.status === 'Reopened'
+              ? 'Please select Start Working on this reopened ticket before submitting a new resolution.'
+              : 'Ticket is already Resolved. Status cannot be modified.',
       };
     }
 
@@ -446,7 +458,7 @@ export async function submitTicketResolution(
     }
 
     // 3. Post public resolution summary
-    await client.from('ticket_messages').insert({
+    const insertQuery = client.from('ticket_messages').insert({
       ticket_id: ticketId,
       author_id: technicianId,
       author_name: technicianName,
@@ -454,6 +466,16 @@ export async function submitTicketResolution(
       body: `Resolution Summary: ${resolutionSummary.trim()}`,
       is_internal: false,
     });
+    const resMsgResult =
+      insertQuery && typeof insertQuery.select === 'function'
+        ? await insertQuery.select().single()
+        : await insertQuery;
+    const resolutionMessage = resMsgResult?.data || null;
+    const resMsgErr = resMsgResult?.error || null;
+
+    if (resMsgErr) {
+      return { success: false, error: resMsgErr.message || 'Failed to record resolution summary.' };
+    }
 
     // 4. If internal work notes provided, post as internal note
     if (internalNotes && internalNotes.trim()) {
@@ -467,25 +489,62 @@ export async function submitTicketResolution(
       });
     }
 
-    // 5. Record activity
-    await client.from('ticket_activity').insert({
-      ticket_id: ticketId,
-      actor_id: technicianId,
-      activity_type: 'status_change',
-      old_value: ticket.status,
-      new_value: 'Pending Resolution',
-      description: `Technician submitted resolution for ticket #${tktNum}. Awaiting End-User confirmation.`,
-    });
+    // 5. Record activity & End-User notification on isolated mock clients
+    //    (On live Supabase, SECURITY DEFINER trigger fn_tickets_after_update() persists activity,
+    //     audit_logs, and the 'Ticket Resolution Ready' notification atomically.)
+    if (client !== supabase) {
+      await client.from('ticket_activity').insert({
+        ticket_id: ticketId,
+        actor_id: technicianId,
+        activity_type: 'status_change',
+        old_value: ticket.status,
+        new_value: 'Pending Resolution',
+        description: `Technician submitted resolution for ticket #${tktNum}. Awaiting End-User confirmation.`,
+      });
+    }
 
-    // 6. Notify End-User to confirm resolution
-    if (reqId) {
+    // 6. Upload optional resolution evidence linked directly to this resolution message
+    const uploadedAttachments = [];
+    if (fileList.length > 0 && resolutionMessage?.id) {
+      const failedFiles = [];
+      let lastUploadError = '';
+      for (const file of fileList) {
+        const upRes = await uploadTicketAttachment(
+          ticketId,
+          technicianId,
+          file,
+          { isInternal: false, messageId: resolutionMessage.id },
+          client
+        );
+        if (upRes.success && upRes.attachment) {
+          uploadedAttachments.push(upRes.attachment);
+        } else {
+          failedFiles.push(file);
+          lastUploadError = upRes.error || `Failed to upload "${file.name}".`;
+        }
+      }
+
+      if (failedFiles.length > 0) {
+        return {
+          success: false,
+          partialFailure: true,
+          resolutionMessage,
+          uploadedAttachments,
+          failedFiles,
+          error: `Resolution summary saved, but ${failedFiles.length} evidence file(s) failed to upload: ${lastUploadError}`,
+        };
+      }
+    }
+
+    // 7. Notify End-User to confirm resolution (mock client fallback; live DB handled by trigger)
+    if (reqId && client !== supabase) {
       try {
         await client.from('notifications').insert({
           user_id: reqId,
           ticket_id: ticketId,
-          type: 'ticket_resolved',
-          title: `Ticket #${tktNum} Resolved - Confirmation Needed`,
-          message: `Your support request #${tktNum} has been marked as Pending Resolution by the technician. Please review and confirm to resolve the ticket.`,
+          type: 'ticket_pending_resolution',
+          title: 'Ticket Resolution Ready',
+          message: `Your ticket ${tktNum} has been resolved by IT Support. Please review and confirm the resolution.`,
           is_read: false,
         });
       } catch (notifErr) {
@@ -493,7 +552,7 @@ export async function submitTicketResolution(
       }
     }
 
-    return { success: true };
+    return { success: true, resolutionMessage, uploadedAttachments };
   } catch (err) {
     console.error('Error submitting resolution:', err);
     return { success: false, error: err.message || 'Failed to submit resolution.' };

@@ -43,7 +43,7 @@ export default function TicketProgressIndicator({ status }) {
         {isReopened ? (
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-orange-50 text-orange-700 border border-orange-200">
             <RefreshCw className="w-3 h-3 animate-spin" />
-            Reopened for Support Review
+            Reopened for Admin Review
           </span>
         ) : (
           <span className="text-xs text-gray-500 font-medium">
@@ -106,7 +106,7 @@ export default function TicketProgressIndicator({ status }) {
         <div className="mt-2 p-3 bg-orange-50/80 border border-orange-200 rounded-lg text-orange-900 text-xs flex items-start gap-2">
           <AlertCircle className="w-4 h-4 text-orange-600 shrink-0 mt-0.5" />
           <p>
-            This ticket was reopened after a previous resolution. An IT technician will review the updated information and continue troubleshooting.
+            This ticket was reopened after a previous resolution. IT Administration is reviewing and reassigning it to an IT Support technician to resume troubleshooting.
           </p>
         </div>
       )}

@@ -16,6 +16,10 @@ import {
   fetchTicketAuditList,
   filterTicketAuditGroups,
 } from '../../services/admin/auditLogService';
+import {
+  subscribeToAuditLogChanges,
+  subscribeToTicketChanges,
+} from '../../services/realtimeService';
 
 const PAGE_SIZE = 25;
 
@@ -42,24 +46,41 @@ export default function SuperAdminAuditLogs() {
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedTicket, setSelectedTicket] = useState(null);
 
-  const loadAuditedTickets = useCallback(async () => {
-    setIsLoading(true);
-    setLoadError(null);
+  const loadAuditedTickets = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setIsLoading(true);
+      setLoadError(null);
+    }
     try {
       const { data, error } = await fetchTicketAuditList({ limit: 500 });
       if (error) {
-        setLoadError(error.message || 'Unable to load ticket audit trail.');
-        setTicketGroups([]);
+        if (!silent) {
+          setLoadError(error.message || 'Unable to load ticket audit trail.');
+          setTicketGroups([]);
+        }
       } else {
         setTicketGroups(data || []);
+        if (silent) setLoadError(null);
       }
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     loadAuditedTickets();
+  }, [loadAuditedTickets]);
+
+  useEffect(() => {
+    const refreshSilently = () => loadAuditedTickets({ silent: true });
+    const unsubAudit = subscribeToAuditLogChanges(refreshSilently, { debounceMs: 300 });
+    const unsubTickets = subscribeToTicketChanges(refreshSilently, { debounceMs: 300 });
+    return () => {
+      unsubAudit();
+      unsubTickets();
+    };
   }, [loadAuditedTickets]);
 
   const filterOptions = useMemo(() => {

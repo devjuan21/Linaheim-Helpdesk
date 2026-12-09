@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { BarChart3 } from 'lucide-react';
 import Card from '../ui/Card';
 import EmptyState from '../ui/EmptyState';
+import AnimatedNumber from '../ui/AnimatedNumber';
+import { useEntranceProgress } from '../../hooks/useCountUp';
 
 export default function TicketPriorityBarChart({
   data = { total: 0, items: [] },
@@ -13,6 +15,11 @@ export default function TicketPriorityBarChart({
   const items = Array.isArray(data?.items) ? data.items : [];
   const maxCount = Math.max(...items.map((i) => i.count || 0), 1);
   const hoveredItem = hoveredKey ? items.find((i) => i.key === hoveredKey) : null;
+  const progress = useEntranceProgress({
+    active: !isLoading && total > 0,
+    duration: 850,
+    triggerKey: total,
+  });
 
   return (
     <Card
@@ -63,13 +70,13 @@ export default function TicketPriorityBarChart({
                   className="flex-1 max-w-[110px] h-full flex flex-col items-center justify-end gap-1.5 group cursor-default"
                 >
                   <span className="text-xs font-bold text-gray-900 tabular-nums">
-                    {item.count}
+                    <AnimatedNumber value={item.count} />
                   </span>
                   <div className="w-full flex-1 flex items-end justify-center">
                     <div
                       className="w-12 sm:w-14 rounded-t-lg transition-all duration-200"
                       style={{
-                        height: `${heightPct}%`,
+                        height: `${heightPct * progress}%`,
                         backgroundColor: item.color,
                         opacity: hoveredKey && !isHovered ? 0.6 : 1,
                       }}

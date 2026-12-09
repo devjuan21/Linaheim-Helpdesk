@@ -1,22 +1,22 @@
 import { supabase } from '../utils/supabase.js';
 
 const NOTIFICATION_CATEGORIES = {
-  ticket_created: { label: 'Ticket Created', tone: 'brand' },
+  ticket_created: { label: 'New Ticket', tone: 'brand' },
   ticket_assigned: { label: 'Ticket Assigned', tone: 'info' },
-  ticket_reassigned: { label: 'Ticket Reassigned', tone: 'info' },
-  status_changed: { label: 'Ticket Status Updated', tone: 'neutral' },
-  ticket_status_changed: { label: 'Ticket Status Updated', tone: 'neutral' },
-  ticket_updated: { label: 'Ticket Status Updated', tone: 'neutral' },
-  ticket_resolved: { label: 'Ticket Resolved', tone: 'success' },
+  ticket_reassigned: { label: 'Ticket Assigned', tone: 'info' },
+  status_changed: { label: 'Ticket Updated', tone: 'neutral' },
+  ticket_status_changed: { label: 'Ticket Updated', tone: 'neutral' },
+  ticket_updated: { label: 'Ticket Updated', tone: 'neutral' },
+  ticket_resolved: { label: 'Resolution Confirmed', tone: 'success' },
   resolution_confirmed: { label: 'Resolution Confirmed', tone: 'success' },
-  ticket_closed: { label: 'Ticket Closed', tone: 'success' },
-  ticket_pending_resolution: { label: 'Pending Resolution', tone: 'warning' },
-  pending_resolution: { label: 'Pending Resolution', tone: 'warning' },
-  priority_changed: { label: 'Priority Changed', tone: 'warning' },
-  ticket_priority_changed: { label: 'Priority Changed', tone: 'warning' },
-  attachment_uploaded: { label: 'Attachment Added', tone: 'info' },
-  ticket_attachment_added: { label: 'Attachment Added', tone: 'info' },
-  ticket_reopened: { label: 'Ticket Reopened', tone: 'warning' },
+  ticket_closed: { label: 'Resolution Confirmed', tone: 'success' },
+  ticket_pending_resolution: { label: 'Resolution Ready for Review', tone: 'warning' },
+  pending_resolution: { label: 'Resolution Ready for Review', tone: 'warning' },
+  priority_changed: { label: 'Ticket Updated', tone: 'warning' },
+  ticket_priority_changed: { label: 'Ticket Updated', tone: 'warning' },
+  attachment_uploaded: { label: 'Ticket Updated', tone: 'info' },
+  ticket_attachment_added: { label: 'Ticket Updated', tone: 'info' },
+  ticket_reopened: { label: 'Resolution Rejected / Reopened', tone: 'warning' },
   reply_received: { label: 'New Reply', tone: 'info' },
   new_reply: { label: 'New Reply', tone: 'info' },
   internal_note: { label: 'Internal Work Note', tone: 'warning' },
@@ -39,11 +39,20 @@ const NOTIFICATION_CATEGORIES = {
 };
 
 /**
- * Returns the category label and visual tone strictly from the stored notification event type.
- * Never guesses category from message text.
+ * Returns the category label and visual tone strictly from the stored notification event type
+ * (distinguishing technician pending-resolution requests from confirmed resolutions).
  */
-export function getNotificationCategoryMeta(type) {
+export function getNotificationCategoryMeta(type, title = '') {
   const key = String(type || 'info').toLowerCase().trim();
+  const titleLower = String(title || '').toLowerCase();
+  if (
+    key === 'ticket_resolved' &&
+    (titleLower.includes('confirmation needed') ||
+      titleLower.includes('confirmation required') ||
+      titleLower.includes('ready for review'))
+  ) {
+    return { label: 'Resolution Ready for Review', tone: 'warning' };
+  }
   if (NOTIFICATION_CATEGORIES[key]) {
     return NOTIFICATION_CATEGORIES[key];
   }
@@ -71,6 +80,50 @@ export function getNotificationTargetRoute(notification, role) {
     }
   }
   return null;
+}
+
+/**
+ * Maps a notification record to its floating toast style ('brand' | 'success' | 'warning' | 'info').
+ */
+export function getNotificationToastType(notification) {
+  const key = String(notification?.type || 'info').toLowerCase().trim();
+  const titleLower = String(notification?.title || '').toLowerCase();
+  if (key === 'ticket_created' || key === 'ticket_reopened') {
+    return 'brand';
+  }
+  if (
+    key === 'ticket_pending_resolution' ||
+    key === 'pending_resolution' ||
+    (key === 'ticket_resolved' &&
+      (titleLower.includes('confirmation needed') || titleLower.includes('ready')))
+  ) {
+    return 'warning';
+  }
+  if (key === 'ticket_resolved' || key === 'resolution_confirmed' || key === 'ticket_closed') {
+    return 'success';
+  }
+  return 'info';
+}
+
+/**
+ * Resolves the role-appropriate All Tickets list route with ?openTicket=<id>
+ * so clicking a notification or toast navigates to All Tickets and opens the ticket side panel.
+ */
+export function getNotificationTicketsListPath(notification, role) {
+  const ticketId = notification?.ticket_id || notification?.ticketId;
+  if (!ticketId) return null;
+  const encoded = encodeURIComponent(ticketId);
+
+  switch (role) {
+    case 'super_admin':
+      return `/super-admin/tickets?openTicket=${encoded}`;
+    case 'admin':
+      return `/admin/tickets?openTicket=${encoded}`;
+    case 'it_support':
+      return `/it-support/tickets?openTicket=${encoded}`;
+    default:
+      return `/my-tickets?openTicket=${encoded}`;
+  }
 }
 
 /**
@@ -168,15 +221,16 @@ export function normalizeNotification(n) {
     title: n.title || 'Notification',
     message: n.message || '',
     type,
-    categoryMeta: getNotificationCategoryMeta(type),
+    categoryMeta: getNotificationCategoryMeta(type, n.title),
     ticket: ticket
       ? {
           id: ticket.id || ticketId,
           ticket_number: ticket.ticket_number || null,
           subject: ticket.subject || null,
-          category: ticket.category || null,
+          category: ticket.ticket_categories?.name || ticket.category || null,
           priority: ticket.priority || null,
           status: ticket.status || null,
+          requester_id: ticket.requester_id || null,
           requester_name: ticket.requester_name || null,
           created_at: ticket.created_at || null,
         }
@@ -204,11 +258,12 @@ export async function fetchUserNotifications(userId, client = supabase) {
           id,
           ticket_number,
           subject,
-          category,
           priority,
           status,
+          requester_id,
           requester_name,
-          created_at
+          created_at,
+          ticket_categories(name)
         )
       `)
       .eq('user_id', userId)

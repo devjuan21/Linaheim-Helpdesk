@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useRef, useEffect } from 'react';
-import { Check, X, Info, CheckCircle2, AlertCircle, AlertTriangle } from 'lucide-react';
+import { Check, X, Info, CheckCircle2, AlertCircle, AlertTriangle, Bell } from 'lucide-react';
 
 export const ToastContext = createContext(null);
 
@@ -75,6 +75,14 @@ function ToastCard({ toast, onDismiss }) {
         <span className="text-white font-black text-xs leading-none select-none font-sans">!</span>
       ),
     },
+    brand: {
+      title: 'Helpdesk Alert',
+      borderLeft: 'border-l-[#ed1c24]',
+      bgColor: 'bg-[#fef2f2]',
+      iconBg: 'bg-[#ed1c24]',
+      icon: Bell,
+      renderIcon: () => <Bell className="w-3.5 h-3.5 text-white stroke-[2.5]" />,
+    },
     info: {
       title: 'Informational',
       borderLeft: 'border-l-[#3664dd]',
@@ -96,13 +104,35 @@ function ToastCard({ toast, onDismiss }) {
     ),
   };
 
+  const isClickable = typeof toast.onAction === 'function';
+
+  const handleCardActivate = () => {
+    if (!isClickable) return;
+    toast.onAction();
+    handleDismiss();
+  };
+
   return (
     <div
       role="status"
       aria-live="polite"
+      tabIndex={isClickable ? 0 : undefined}
+      onClick={isClickable ? handleCardActivate : undefined}
+      onKeyDown={
+        isClickable
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleCardActivate();
+              }
+            }
+          : undefined
+      }
       onMouseEnter={pauseTimer}
       onMouseLeave={resumeTimer}
-      className={`pointer-events-auto box-border ${config.bgColor} ${config.borderLeft} border-l-[5px] sm:border-l-[6px] rounded-[4px] shadow-[0_4px_14px_rgba(0,0,0,0.12),0_2px_4px_rgba(0,0,0,0.06)] relative overflow-hidden transition-all duration-200 animate-in slide-in-from-top-2 fade-in w-[calc(100vw-32px)] sm:w-[360px] lg:w-[380px] max-w-[380px] shrink-0`}
+      className={`pointer-events-auto box-border ${config.bgColor} ${config.borderLeft} border-l-[5px] sm:border-l-[6px] rounded-[4px] shadow-[0_4px_14px_rgba(0,0,0,0.12),0_2px_4px_rgba(0,0,0,0.06)] relative overflow-hidden transition-all duration-200 animate-in slide-in-from-top-2 fade-in w-[calc(100vw-32px)] sm:w-[360px] lg:w-[380px] max-w-[380px] shrink-0 ${
+        isClickable ? 'cursor-pointer hover:brightness-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ed1c24]' : ''
+      }`}
     >
       <div className="p-3.5 sm:p-4 flex items-start gap-3 sm:gap-3.5">
         {/* Circular Solid Icon with White Glyph */}
@@ -114,18 +144,36 @@ function ToastCard({ toast, onDismiss }) {
 
         {/* Message Beside Icon */}
         <div className="flex-1 min-w-0 pr-6">
-          <h5 className="text-[15px] font-bold text-gray-900 leading-tight mb-1 tracking-tight">
+          <h5 className="text-[14px] font-bold text-gray-900 leading-tight mb-1 tracking-tight">
             {toast.title || config.title}
           </h5>
-          <p className="text-sm font-normal text-gray-800 leading-snug break-words">
+          <p className="text-xs sm:text-sm font-normal text-gray-800 leading-snug break-words">
             {toast.message}
           </p>
+          {typeof toast.onAction === 'function' && (
+            <div className="mt-2">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toast.onAction();
+                  handleDismiss();
+                }}
+                className="inline-flex items-center px-2.5 py-1 rounded-[5px] bg-[#ed1c24] hover:bg-[#c1121f] text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                {toast.actionLabel || 'View'}
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Top-Right Close Button */}
         <button
           type="button"
-          onClick={handleDismiss}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleDismiss();
+          }}
           className="absolute top-3 right-3 text-black hover:text-gray-700 transition-colors p-1 cursor-pointer rounded shrink-0"
           aria-label="Dismiss notification"
         >
@@ -143,7 +191,7 @@ export function ToastProvider({ children }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const showToast = useCallback((message, type = 'info', duration) => {
+  const showToast = useCallback((message, type = 'info', duration, options = {}) => {
     if (!message) return null;
     const normalizedMsg = String(message).trim();
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -161,11 +209,22 @@ export function ToastProvider({ children }) {
       effectiveDuration = type === 'success' ? DEFAULT_DURATION : null;
     }
 
-    const newToast = { id, message: normalizedMsg, type, duration: effectiveDuration };
+    const newToast = {
+      id,
+      message: normalizedMsg,
+      type,
+      duration: effectiveDuration,
+      title: options.title || null,
+      actionLabel: options.actionLabel || null,
+      onAction: options.onAction || null,
+      dedupeKey: options.dedupeKey || null,
+    };
     setToasts((prev) => {
-      // Prevent duplicate or repeated active notifications with identical type + message
+      // Prevent duplicate or repeated active notifications with identical dedupeKey or type + message
       const alreadyActive = prev.some(
-        (t) => t.type === type && String(t.message).trim() === normalizedMsg
+        (t) =>
+          (newToast.dedupeKey && t.dedupeKey === newToast.dedupeKey) ||
+          (t.type === type && String(t.message).trim() === normalizedMsg && !newToast.dedupeKey)
       );
       if (alreadyActive) return prev;
       return [...prev, newToast];
@@ -174,11 +233,16 @@ export function ToastProvider({ children }) {
   }, []);
 
   const toast = useMemo(() => {
-    const fn = (message, type = 'info', duration) => {
+    const fn = (message, type = 'info', duration, options = {}) => {
       if (typeof message === 'object' && message !== null) {
-        return showToast(message.message, message.type || 'info', message.duration);
+        return showToast(message.message, message.type || 'info', message.duration, {
+          title: message.title,
+          actionLabel: message.actionLabel,
+          onAction: message.onAction,
+          dedupeKey: message.dedupeKey,
+        });
       }
-      return showToast(message, type, duration);
+      return showToast(message, type, duration, options);
     };
 
     fn.success = (msg, duration) => showToast(msg, 'success', duration);

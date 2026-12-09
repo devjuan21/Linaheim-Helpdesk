@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { PieChart } from 'lucide-react';
 import Card from '../ui/Card';
 import EmptyState from '../ui/EmptyState';
+import AnimatedNumber from '../ui/AnimatedNumber';
+import { useEntranceProgress } from '../../hooks/useCountUp';
 
 function describeArc(cx, cy, outerR, innerR, startAngle, endAngle) {
   const sweep = endAngle - startAngle;
@@ -62,6 +64,12 @@ export default function TicketStatusDonutChart({
 
   const hoveredItem = hoveredKey ? items.find((i) => i.key === hoveredKey) : null;
 
+  const progress = useEntranceProgress({
+    active: !isLoading && total > 0,
+    duration: 900,
+    triggerKey: total,
+  });
+
   return (
     <Card
       title="Ticket Status Distribution"
@@ -106,7 +114,8 @@ export default function TicketStatusDonutChart({
               aria-label={`Ticket status distribution donut chart showing ${total} total tickets`}
             >
               {slices.map((s) => {
-                const { isFullRing, pathData } = describeArc(100, 100, 86, 54, s.startAngle, s.endAngle);
+                const animatedEndAngle = s.startAngle + (s.endAngle - s.startAngle) * progress;
+                const { isFullRing, pathData } = describeArc(100, 100, 86, 54, s.startAngle, animatedEndAngle);
                 const isHovered = hoveredKey === s.key;
                 if (isFullRing) {
                   return (
@@ -146,7 +155,7 @@ export default function TicketStatusDonutChart({
                 textAnchor="middle"
                 className="fill-gray-900 text-2xl font-bold"
               >
-                {total}
+                <AnimatedNumber value={total} />
               </text>
               <text
                 x={100}
@@ -183,7 +192,7 @@ export default function TicketStatusDonutChart({
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0 text-xs tabular-nums">
-                  <span className="font-bold text-gray-900">{item.count}</span>
+                  <span className="font-bold text-gray-900"><AnimatedNumber value={item.count} /></span>
                   <span className="text-gray-500 w-12 text-right">{item.percentage}%</span>
                 </div>
               </div>

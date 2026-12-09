@@ -1,27 +1,32 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Ticket,
   Search,
   RefreshCw,
-  ExternalLink,
   X,
 } from 'lucide-react';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import StatusBadge from '../../components/ui/StatusBadge';
 import PriorityBadge from '../../components/ui/PriorityBadge';
+import AnimatedNumber from '../../components/ui/AnimatedNumber';
 import { useAuth } from '../../context/useAuth';
 import {
   fetchTechnicianTickets,
   updateAssignedTicketStatus,
 } from '../../services/itSupportService';
-import { subscribeToTicketChanges } from '../../services/realtimeService';
+import {
+  subscribeToTicketChanges,
+  subscribeToNotificationChanges,
+} from '../../services/realtimeService';
 import { supabase } from '../../utils/supabase';
+import TicketDetailDrawer from '../../components/tickets/TicketDetailDrawer';
 
 export default function ITSupportTickets() {
   const { profile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedTicketId, setSelectedTicketId] = useState(null);
 
   const [tickets, setTickets] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -52,9 +57,9 @@ export default function ITSupportTickets() {
     loadCategories();
   }, []);
 
-  const loadTickets = useCallback(async () => {
+  const loadTickets = useCallback(async ({ silent = false } = {}) => {
     if (!profile?.id) return;
-    setIsLoading(true);
+    if (!silent) setIsLoading(true);
     try {
       const { tickets: data, error } = await fetchTechnicianTickets(
         profile.id,
@@ -76,7 +81,7 @@ export default function ITSupportTickets() {
         setTickets(sorted);
       }
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, [profile?.id, statusFilter, priorityFilter, categoryFilter, searchQuery, sortOrder]);
 
@@ -85,13 +90,54 @@ export default function ITSupportTickets() {
     setStatusFilter(paramStatus);
   }, [searchParams]);
 
+  // Open target ticket in side panel when navigated from a notification (?openTicket=<id>)
+  useEffect(() => {
+    const openTicketId = searchParams.get('openTicket');
+    if (!openTicketId || isLoading) return;
+
+    if (
+      !tickets.some((t) => String(t.id) === String(openTicketId)) &&
+      (statusFilter !== 'All' || priorityFilter !== 'All' || categoryFilter !== 'All' || searchQuery.trim())
+    ) {
+      setStatusFilter('All');
+      setPriorityFilter('All');
+      setCategoryFilter('All');
+      setSearchQuery('');
+    }
+
+    setSelectedTicketId(openTicketId);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('openTicket');
+    setSearchParams(nextParams, { replace: true });
+  }, [searchParams, isLoading, tickets, statusFilter, priorityFilter, categoryFilter, searchQuery, setSearchParams]);
+
+  // Always-current loader for the long-lived Realtime handlers (filters change on every keystroke;
+  // channels must not be torn down and rebuilt each time).
+  const loadTicketsRef = useRef(loadTickets);
+  useEffect(() => {
+    loadTicketsRef.current = loadTickets;
+  }, [loadTickets]);
+
   useEffect(() => {
     loadTickets();
-    const unsub = subscribeToTicketChanges(() => loadTickets(), {
+  }, [loadTickets]);
+
+  useEffect(() => {
+    const refreshSilently = () => loadTicketsRef.current({ silent: true });
+    const unsubTickets = subscribeToTicketChanges(refreshSilently, {
       channelPrefix: 'it-support-tickets',
     });
-    return () => unsub();
-  }, [loadTickets]);
+    const unsubNotifs = profile?.id
+      ? subscribeToNotificationChanges(refreshSilently, {
+          filter: `user_id=eq.${profile.id}`,
+          debounceMs: 150,
+        })
+      : () => {};
+    return () => {
+      unsubTickets();
+      unsubNotifs();
+    };
+  }, [profile?.id]);
 
   const handleStatusChange = (newStatus) => {
     setStatusFilter(newStatus);
@@ -166,7 +212,7 @@ export default function ITSupportTickets() {
           </p>
         </div>
         <div className="text-xs font-semibold text-[#6b7280] tabular-nums">
-          Showing <span className="text-[#111827]">{tickets.length}</span>{' '}
+          Showing <span className="text-[#111827]"><AnimatedNumber value={tickets.length} /></span>{' '}
           {tickets.length === 1 ? 'ticket' : 'tickets'}
         </div>
       </div>
@@ -327,7 +373,18 @@ export default function ITSupportTickets() {
                     const categoryName = t.ticket_categories?.name || 'General';
 
                     return (
-                      <tr key={t.id} className="hover:bg-gray-50/80 transition-colors">
+                      <tr
+                        key={t.id}
+                        tabIndex={0}
+                        onClick={() => setSelectedTicketId(t.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedTicketId(t.id);
+                          }
+                        }}
+                        className="hover:bg-gray-50/80 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ed1c24] focus:bg-red-50/40"
+                      >
                         <td className="py-2.5 px-3.5 font-mono font-semibold text-gray-900 whitespace-nowrap">
                           {t.ticket_number || `TKT-${t.id.slice(0, 6)}`}
                         </td>
@@ -356,25 +413,21 @@ export default function ITSupportTickets() {
                           {formatDate(t.updated_at)}
                         </td>
                         <td className="py-2.5 px-3.5 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            {t.status === 'New' && (
-                              <button
-                                type="button"
-                                disabled={acceptingId === t.id}
-                                onClick={() => handleAcceptTicket(t.id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[6px] bg-[#ed1c24] text-white hover:bg-[#c1121f] disabled:opacity-50 font-semibold text-xs transition-colors whitespace-nowrap cursor-pointer"
-                              >
-                                {acceptingId === t.id ? 'Accepting...' : 'Accept'}
-                              </button>
-                            )}
-                            <Link
-                              to={`/it-support/tickets/${t.id}`}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bg-red-50 text-[#ed1c24] hover:bg-[#ed1c24] hover:text-white font-semibold text-xs transition-colors whitespace-nowrap"
+                          {t.status === 'New' ? (
+                            <button
+                              type="button"
+                              disabled={acceptingId === t.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleAcceptTicket(t.id);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[6px] bg-[#ed1c24] text-white hover:bg-[#c1121f] disabled:opacity-50 font-semibold text-xs transition-colors whitespace-nowrap cursor-pointer"
                             >
-                              <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                              <span>Open Workspace</span>
-                            </Link>
-                          </div>
+                              {acceptingId === t.id ? 'Accepting...' : 'Accept'}
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-gray-400">—</span>
+                          )}
                         </td>
                       </tr>
                     );
@@ -397,7 +450,19 @@ export default function ITSupportTickets() {
                 const categoryName = t.ticket_categories?.name || 'General';
 
                 return (
-                  <div key={t.id} className="p-3.5 space-y-2.5">
+                  <div
+                    key={t.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedTicketId(t.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedTicketId(t.id);
+                      }
+                    }}
+                    className="p-3.5 space-y-2.5 hover:bg-gray-50/80 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ed1c24] focus:bg-red-50/40"
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-xs font-semibold text-gray-900">
                         {t.ticket_number || `TKT-${t.id.slice(0, 6)}`}
@@ -422,25 +487,19 @@ export default function ITSupportTickets() {
                       <span className="text-[11px] text-[#6b7280] tabular-nums">
                         Updated {formatDate(t.updated_at)}
                       </span>
-                      <div className="inline-flex items-center gap-1.5">
-                        {t.status === 'New' && (
-                          <button
-                            type="button"
-                            disabled={acceptingId === t.id}
-                            onClick={() => handleAcceptTicket(t.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[6px] bg-[#ed1c24] text-white hover:bg-[#c1121f] disabled:opacity-50 font-semibold text-xs transition-colors whitespace-nowrap cursor-pointer"
-                          >
-                            {acceptingId === t.id ? 'Accepting...' : 'Accept'}
-                          </button>
-                        )}
-                        <Link
-                          to={`/it-support/tickets/${t.id}`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] bg-red-50 text-[#ed1c24] hover:bg-[#ed1c24] hover:text-white font-semibold text-xs transition-colors whitespace-nowrap"
+                      {t.status === 'New' && (
+                        <button
+                          type="button"
+                          disabled={acceptingId === t.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleAcceptTicket(t.id);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[6px] bg-[#ed1c24] text-white hover:bg-[#c1121f] disabled:opacity-50 font-semibold text-xs transition-colors whitespace-nowrap cursor-pointer"
                         >
-                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Open Workspace</span>
-                        </Link>
-                      </div>
+                          {acceptingId === t.id ? 'Accepting...' : 'Accept'}
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -449,6 +508,13 @@ export default function ITSupportTickets() {
           </>
         )}
       </Card>
+
+      <TicketDetailDrawer
+        isOpen={Boolean(selectedTicketId)}
+        ticketId={selectedTicketId}
+        onClose={() => setSelectedTicketId(null)}
+        onTicketUpdated={() => loadTickets({ silent: true })}
+      />
     </div>
   );
 }

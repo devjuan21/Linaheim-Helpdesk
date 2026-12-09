@@ -24,6 +24,7 @@ import {
   adminDeleteUser,
 } from '../../services/authService';
 import AccountProvisioningModal from '../../components/auth/AccountProvisioningModal';
+import { subscribeToProfileChanges } from '../../services/realtimeService';
 
 export default function SuperAdminAdminsManagement() {
   const { profile } = useAuth();
@@ -59,8 +60,8 @@ export default function SuperAdminAdminsManagement() {
   });
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
-  const loadAdmins = async () => {
-    setIsLoading(true);
+  const loadAdmins = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setIsLoading(true);
     try {
       const [{ data, error }, metaRes] = await Promise.all([
         fetchDirectoryUsers(),
@@ -70,19 +71,29 @@ export default function SuperAdminAdminsManagement() {
         // Filter strictly for Admin accounts
         const adminAccounts = data.filter((u) => u.role === 'admin');
         setAdmins(adminAccounts);
-      } else {
+      } else if (!silent) {
         setFeedback({ type: 'error', message: error?.message || 'Failed to load administrator list.' });
       }
       if (metaRes?.companies) setCompanies(metaRes.companies);
       if (metaRes?.departments) setDepartments(metaRes.departments);
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
-  };
+  }, [setFeedback]);
 
   useEffect(() => {
     loadAdmins();
-  }, []);
+  }, [loadAdmins]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeToProfileChanges(
+      () => {
+        loadAdmins({ silent: true });
+      },
+      { debounceMs: 300 }
+    );
+    return () => unsubscribe();
+  }, [loadAdmins]);
 
   const handleOpenEdit = (adminUser) => {
     setEditCandidate(adminUser);

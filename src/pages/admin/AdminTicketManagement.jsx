@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import {
   Ticket,
   Search,
@@ -20,6 +20,7 @@ import Button from '../../components/ui/Button';
 import StatusBadge from '../../components/ui/StatusBadge';
 import PriorityBadge from '../../components/ui/PriorityBadge';
 import EmptyState from '../../components/ui/EmptyState';
+import AnimatedNumber from '../../components/ui/AnimatedNumber';
 import { useAuth } from '../../context/useAuth';
 import { useHelpdesk } from '../../context/useHelpdesk';
 import { fetchAdminTickets, fetchITSupportTeam, assignTicket, updateTicketPriority } from '../../services/admin/adminService';
@@ -27,16 +28,17 @@ import { adminPreviewTicketReset, adminExecuteTicketReset } from '../../services
 import { TICKET_STATUSES, TICKET_PRIORITIES } from '../../data/categories';
 import { subscribeToTicketChanges } from '../../services/realtimeService';
 import { isPasswordChangeRequest } from '../../services/passwordTicketService';
+import TicketDetailDrawer from '../../components/tickets/TicketDetailDrawer';
 
 export default function AdminTicketManagement() {
-  const navigate = useNavigate();
-  const { role } = useAuth();
+  const { role, profile } = useAuth();
   const { clearAllLocalTickets } = useHelpdesk();
-  const detailsBasePath = role === 'super_admin' ? '/super-admin/tickets' : '/admin/tickets';
+  const [selectedTicketId, setSelectedTicketId] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const [tickets, setTickets] = useState([]);
   const [technicians, setTechnicians] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
@@ -58,39 +60,94 @@ export default function AdminTicketManagement() {
   const [resetError, setResetError] = useState('');
   const [resetSuccessMessage, setResetSuccessMessage] = useState('');
 
-  useEffect(() => {
-    let isMounted = true;
-    async function loadData() {
+  const loadTicketsData = React.useCallback(async (isMountedRef = { current: true }, { silent = false } = {}) => {
+    if (!silent) {
       setIsLoading(true);
-      try {
-        const [ticketRes, techRes] = await Promise.all([
-          fetchAdminTickets(),
-          fetchITSupportTeam(),
-        ]);
-
-        if (isMounted) {
-          setTickets(ticketRes.data || []);
-          setTechnicians(techRes.data || []);
-        }
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
+      setLoadError(null);
     }
-    loadData();
+    try {
+      const scopedCompanyId = role === 'admin' ? (profile?.company_id || null) : null;
+      const [ticketRes, techRes] = await Promise.all([
+        fetchAdminTickets({ companyId: scopedCompanyId }),
+        fetchITSupportTeam(),
+      ]);
+
+      if (isMountedRef.current) {
+        if (ticketRes.error) {
+          if (!silent) {
+            setTickets([]);
+            setLoadError(ticketRes.error.message || 'Failed to load tickets from database.');
+          }
+        } else {
+          setTickets(ticketRes.data || []);
+          if (silent) setLoadError(null);
+        }
+        setTechnicians(techRes.data || []);
+      }
+    } catch (err) {
+      if (isMountedRef.current && !silent) {
+        setTickets([]);
+        setLoadError(err?.message || 'Failed to load tickets from database.');
+      }
+    } finally {
+      if (isMountedRef.current && !silent) setIsLoading(false);
+    }
+  }, [role, profile?.company_id]);
+
+  useEffect(() => {
+    const isMountedRef = { current: true };
+    loadTicketsData(isMountedRef);
 
     // Real-time synchronization when tickets update in Supabase
     const unsubscribe = subscribeToTicketChanges(
       () => {
-        if (isMounted) loadData();
+        if (isMountedRef.current) loadTicketsData(isMountedRef, { silent: true });
       },
       { channelPrefix: 'admin-tickets' }
     );
 
     return () => {
-      isMounted = false;
+      isMountedRef.current = false;
       unsubscribe();
     };
-  }, []);
+  }, [loadTicketsData]);
+
+  useEffect(() => {
+    setSearchQuery(searchParams.get('search') || '');
+    setSelectedStatus(searchParams.get('status') || 'All');
+    setSelectedPriority(searchParams.get('priority') || 'All');
+    setSelectedAssignee(searchParams.get('assignedTo') || 'All');
+  }, [searchParams]);
+
+  // Open target ticket in side panel when navigated from a notification (?openTicket=<id>)
+  useEffect(() => {
+    const openTicketId = searchParams.get('openTicket');
+    if (!openTicketId || isLoading) return;
+
+    const targetTicket = tickets.find((t) => String(t.id) === String(openTicketId));
+    const matchesCurrentStatus =
+      selectedStatus === 'All' ||
+      (targetTicket && targetTicket.status === selectedStatus) ||
+      (selectedStatus === 'Resolved' &&
+        targetTicket &&
+        (targetTicket.status === 'Resolved' || targetTicket.status === 'Closed'));
+
+    if (
+      targetTicket &&
+      !matchesCurrentStatus &&
+      (searchQuery || selectedStatus !== 'All' || selectedPriority !== 'All' || selectedAssignee !== 'All')
+    ) {
+      setSearchQuery('');
+      setSelectedStatus('All');
+      setSelectedPriority('All');
+      setSelectedAssignee('All');
+    }
+
+    setSelectedTicketId(openTicketId);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('openTicket');
+    setSearchParams(nextParams, { replace: true });
+  }, [searchParams, isLoading, tickets, searchQuery, selectedStatus, selectedPriority, selectedAssignee, setSearchParams]);
 
   const handleClearFilters = () => {
     setSearchQuery('');
@@ -117,8 +174,12 @@ export default function AdminTicketManagement() {
         if (!num.includes(q) && !sub.includes(q) && !req.includes(q)) return false;
       }
       // 2. Status
-      if (selectedStatus !== 'All' && t.status !== selectedStatus) {
-        return false;
+      if (selectedStatus !== 'All') {
+        if (selectedStatus === 'Resolved') {
+          if (t.status !== 'Resolved' && t.status !== 'Closed') return false;
+        } else if (t.status !== selectedStatus) {
+          return false;
+        }
       }
       // 3. Priority
       if (selectedPriority !== 'All' && t.priority !== selectedPriority) return false;
@@ -138,24 +199,16 @@ export default function AdminTicketManagement() {
     }
     setIsUpdating(true);
     try {
-      const { error } = await assignTicket(assignModalTicket.id, selectedTechId || null);
+      const { error } = await assignTicket(assignModalTicket.id, selectedTechId || null, {
+        actorId: profile?.id || null,
+        actorName:
+          profile?.fullName ||
+          `${profile?.first_name || ''} ${profile?.last_name || ''}`.trim() ||
+          'Administrator',
+      });
       if (!error) {
-        setTickets((prev) =>
-          prev.map((t) => {
-            if (t.id === assignModalTicket.id) {
-              const tech = technicians.find((tc) => tc.id === selectedTechId);
-              return {
-                ...t,
-                assigned_to: selectedTechId || null,
-                assignee: tech
-                  ? { id: tech.id, first_name: tech.first_name, last_name: tech.last_name, email: tech.email }
-                  : null,
-              };
-            }
-            return t;
-          })
-        );
         setAssignModalTicket(null);
+        await loadTicketsData(undefined, { silent: true });
       }
     } finally {
       setIsUpdating(false);
@@ -287,8 +340,8 @@ export default function AdminTicketManagement() {
             )}
 
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-gray-100 text-gray-700">
-                {processedTickets.length} {processedTickets.length === 1 ? 'Ticket' : 'Tickets'}
+              <span className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-gray-100 text-gray-700 tabular-nums">
+                <AnimatedNumber value={processedTickets.length} triggerKey={selectedStatus} /> {processedTickets.length === 1 ? 'Ticket' : 'Tickets'}
               </span>
               {(role === 'super_admin' || role === 'admin') && (
                 <Button
@@ -310,6 +363,17 @@ export default function AdminTicketManagement() {
       <Card className="overflow-hidden">
         {isLoading ? (
           <div className="py-16 text-center text-xs text-gray-500">Loading tickets...</div>
+        ) : loadError ? (
+          <div className="p-12 text-center space-y-3">
+            <AlertTriangle className="w-8 h-8 text-red-500 mx-auto" />
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-gray-900">Unable to load tickets</p>
+              <p className="text-xs text-red-600">{loadError}</p>
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => loadTicketsData()}>
+              Retry
+            </Button>
+          </div>
         ) : processedTickets.length === 0 ? (
           <EmptyState
             icon={Inbox}
@@ -343,16 +407,16 @@ export default function AdminTicketManagement() {
                   <tr
                     key={t.id}
                     tabIndex={0}
-                    onClick={() => navigate(`${detailsBasePath}/${t.id}`)}
+                    onClick={() => setSelectedTicketId(t.id)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        navigate(`${detailsBasePath}/${t.id}`);
+                        setSelectedTicketId(t.id);
                       }
                     }}
-                    className="hover:bg-gray-50/80 transition-colors cursor-pointer focus:outline-none focus:bg-red-50/40"
+                    className="hover:bg-gray-50/80 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ed1c24] focus:bg-red-50/40"
                   >
-                    <td className="py-3.5 px-4 font-mono font-semibold text-gray-800">
+                    <td className="py-3.5 px-4 font-mono font-semibold text-gray-800 whitespace-nowrap">
                       {t.ticket_number || t.id.slice(0, 8)}
                     </td>
                     <td className="py-3.5 px-4 font-medium text-gray-900 max-w-xs truncate">
@@ -360,27 +424,31 @@ export default function AdminTicketManagement() {
                     </td>
                     <td className="py-3.5 px-4 text-gray-600">
                       <div>{t.requester_name || 'Staff Member'}</div>
-                      <div className="text-[10px] text-gray-400">{t.departments?.name || 'Department'}</div>
+                      <div className="text-[10px] text-gray-400">
+                        {t.departments?.name || 'Department'}
+                      </div>
                     </td>
-                    <td className="py-3.5 px-4 text-gray-600">
+                    <td className="py-3.5 px-4 text-gray-600 whitespace-nowrap">
                       {t.ticket_categories?.name || 'General'}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
                       <PriorityBadge priority={t.priority} />
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
                       <StatusBadge status={t.status} />
                     </td>
-                    <td className="py-3.5 px-4 text-gray-700">
+                    <td className="py-3.5 px-4 text-gray-700 whitespace-nowrap">
                       {t.assignee ? (
                         <span className="font-semibold text-gray-900">
                           {t.assignee.first_name} {t.assignee.last_name}
                         </span>
                       ) : (
-                        <span className="text-amber-600 font-semibold italic text-[11px]">Unassigned</span>
+                        <span className="text-amber-600 font-semibold italic text-[11px]">
+                          Unassigned
+                        </span>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-right">
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       {isPasswordChangeRequest(t) ? (
                         <span
                           className="inline-block text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded"
@@ -396,9 +464,13 @@ export default function AdminTicketManagement() {
                             setAssignModalTicket(t);
                             setSelectedTechId(t.assigned_to || '');
                           }}
-                          className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+                          className={`text-xs font-semibold cursor-pointer ${
+                            t.status === 'Reopened' && !t.assigned_to
+                              ? 'px-2.5 py-1 rounded bg-[#ed1c24] hover:bg-[#c1121f] text-white'
+                              : 'text-blue-600 hover:underline'
+                          }`}
                         >
-                          Assign
+                          {t.status === 'Reopened' && !t.assigned_to ? 'Review & Reassign' : 'Assign'}
                         </button>
                       )}
                     </td>
@@ -563,6 +635,13 @@ export default function AdminTicketManagement() {
           </div>
         </div>
       )}
+
+      <TicketDetailDrawer
+        isOpen={Boolean(selectedTicketId)}
+        ticketId={selectedTicketId}
+        onClose={() => setSelectedTicketId(null)}
+        onTicketUpdated={() => loadTicketsData()}
+      />
     </div>
   );
 }

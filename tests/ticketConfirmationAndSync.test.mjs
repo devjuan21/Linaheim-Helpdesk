@@ -293,7 +293,8 @@ test('6. Audit Logs & Notifications: Records confirmation audit log and dispatch
   const notif = notifs[0];
   assert.equal(notif.user_id, 'tech-001');
   assert.equal(notif.type, 'ticket_resolved');
-  assert.match(notif.message, /TKT-000106.*Resolved/i);
+  assert.match(notif.title, /Resolution Confirmed/i);
+  assert.match(notif.message, /TKT-000106/i);
 });
 
 test('7. Dashboard Synchronization: Confirmed tickets increment Resolved metric and remove Closed', () => {

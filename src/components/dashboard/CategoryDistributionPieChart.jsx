@@ -7,6 +7,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import Card from '../ui/Card';
+import AnimatedNumber from '../ui/AnimatedNumber';
+import { useEntranceProgress } from '../../hooks/useCountUp';
 import {
   fetchCategoryDistribution,
   getWeekDateRange,
@@ -120,9 +122,11 @@ export default function CategoryDistributionPieChart({
     });
   }, [filterType, selectedDate, offsetWeeks]);
 
-  const loadDistribution = useCallback(async () => {
-    setIsLoading(true);
-    setError(null);
+  const loadDistribution = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setIsLoading(true);
+      setError(null);
+    }
     try {
       const res = await fetchCategoryDistribution({
         role,
@@ -145,11 +149,14 @@ export default function CategoryDistributionPieChart({
           totalTickets: 0,
         }
       );
+      if (silent) setError(null);
     } catch (err) {
       console.error('Failed to load category distribution:', err);
-      setError('Unable to load category analytics. Please check your connection or try again.');
+      if (!silent) {
+        setError('Unable to load category analytics. Please check your connection or try again.');
+      }
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
   }, [role, companyId, weekRange.startDate, weekRange.endDate, client]);
 
@@ -162,7 +169,7 @@ export default function CategoryDistributionPieChart({
   useEffect(() => {
     const unsubscribe = subscribeToTicketChanges(
       () => {
-        loadDistribution();
+        loadDistribution({ silent: true });
       },
       { channelPrefix: 'category-analytics' },
       client
@@ -192,6 +199,12 @@ export default function CategoryDistributionPieChart({
     setSelectedDate(e.target.value);
     setOffsetWeeks(0);
   };
+
+  const pieProgress = useEntranceProgress({
+    active: !isLoading && !error && (distribution.totalTickets || 0) > 0,
+    duration: 900,
+    triggerKey: `${weekRange.formattedRange}-${distribution.totalTickets || 0}`,
+  });
 
   // Prepare traditional pie slices
   // Only categories with count > 0 receive visible pie slices
@@ -320,8 +333,13 @@ export default function CategoryDistributionPieChart({
         {/* Total number of tickets displayed prominently above/near the chart */}
         <div className="inline-flex items-center gap-1.5 bg-gray-50 border border-gray-200 px-3 py-1 rounded-lg">
           <span className="text-xs font-medium text-gray-600">Total Tickets:</span>
-          <span className="text-xs font-bold text-gray-900">
-            {isLoading ? '...' : distribution.totalTickets}
+          <span className="text-xs font-bold text-gray-900 tabular-nums">
+            {isLoading ? '...' : (
+              <AnimatedNumber
+                value={distribution.totalTickets}
+                triggerKey={weekRange.formattedRange}
+              />
+            )}
           </span>
         </div>
       </div>
@@ -398,7 +416,14 @@ export default function CategoryDistributionPieChart({
               ) : (
                 /* Traditional Pie Slices */
                 slices.map((slice) => {
-                  if (slice.isFullCircle) {
+                  const animatedEndAngle =
+                    slice.startAngle + (slice.endAngle - slice.startAngle) * pieProgress;
+                  const animatedGeom =
+                    pieProgress < 1
+                      ? describePieSlice(160, 160, 120, slice.startAngle, animatedEndAngle)
+                      : slice;
+
+                  if (slice.isFullCircle && pieProgress >= 1) {
                     return (
                       <g key={slice.name}>
                         <circle
@@ -434,7 +459,7 @@ export default function CategoryDistributionPieChart({
                       className="transition-transform duration-200"
                     >
                       <path
-                        d={slice.pathData}
+                        d={animatedGeom.pathData}
                         fill={slice.color}
                         stroke="#FFFFFF"
                         strokeWidth="2"
@@ -535,7 +560,11 @@ export default function CategoryDistributionPieChart({
                           hasTickets ? 'font-bold text-gray-900' : 'font-normal text-gray-500'
                         }`}
                       >
-                        {cat.count} {cat.count === 1 ? 'ticket' : 'tickets'}
+                        <AnimatedNumber
+                          value={cat.count}
+                          triggerKey={weekRange.formattedRange}
+                        />{' '}
+                        {cat.count === 1 ? 'ticket' : 'tickets'}
                       </span>
                       <span
                         className={`text-xs font-bold tabular-nums min-w-[44px] text-right px-1.5 py-0.5 rounded ${

@@ -1,7 +1,8 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { AuthProvider, getRoleHomePath } from './context/AuthContext';
 import { HelpdeskProvider } from './context/HelpdeskContext';
+import { useHelpdesk } from './context/useHelpdesk';
 import { SidebarProvider } from './context/SidebarContext';
 import { ToastProvider } from './context/ToastContext';
 import ProtectedRoute from './components/auth/ProtectedRoute';
@@ -79,6 +80,16 @@ function RootGateway() {
   return <Navigate to={destination} replace />;
 }
 
+function HelpdeskRouterBridge() {
+  const navigate = useNavigate();
+  const { registerNavigator } = useHelpdesk();
+  useEffect(() => {
+    registerNavigator(navigate);
+    return () => registerNavigator(null);
+  }, [navigate, registerNavigator]);
+  return null;
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -86,6 +97,7 @@ export default function App() {
         <SidebarProvider>
         <ToastProvider>
           <BrowserRouter>
+            <HelpdeskRouterBridge />
             <ErrorBoundary
               title="Application View Error"
               message="An unexpected display error occurred on this page. Click Retry to recover cleanly."

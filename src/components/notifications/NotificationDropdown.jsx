@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, AlertCircle, RotateCcw, ChevronRight } from 'lucide-react';
+import AnimatedNumber from '../ui/AnimatedNumber';
 import {
   formatRelativeNotificationTime,
   getNotificationCategoryMeta,
-  getNotificationTargetRoute,
+  getNotificationTicketsListPath,
 } from '../../services/notificationService';
 
 export default function NotificationDropdown({
@@ -15,6 +16,7 @@ export default function NotificationDropdown({
   onMarkRead,
   onMarkAllRead,
   onRefresh,
+  onOpenTicket,
 }) {
   const navigate = useNavigate();
   const containerRef = useRef(null);
@@ -80,10 +82,15 @@ export default function NotificationDropdown({
     if (!isRead && typeof onMarkRead === 'function') {
       await onMarkRead(notification.id);
     }
-    const targetRoute = getNotificationTargetRoute(notification, role);
+    const ticketId = notification.ticket_id || notification.ticketId;
+    const targetRoute = getNotificationTicketsListPath(notification, role);
     setIsOpen(false);
     if (targetRoute) {
       navigate(targetRoute);
+      return;
+    }
+    if (ticketId && typeof onOpenTicket === 'function') {
+      onOpenTicket(ticketId);
     }
   };
 
@@ -108,9 +115,12 @@ export default function NotificationDropdown({
         {unreadCount > 0 && (
           <span
             data-testid="notification-unread-dot"
+            data-count={unreadCount > 99 ? '99+' : unreadCount}
             aria-hidden="true"
-            className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#ed1c24]"
-          />
+            className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ed1c24] text-white text-[10px] font-bold leading-none flex items-center justify-center tabular-nums shadow-xs"
+          >
+            <AnimatedNumber value={unreadCount} maxDisplay={99} />
+          </span>
         )}
       </button>
 
@@ -126,7 +136,7 @@ export default function NotificationDropdown({
               <h2 className="text-sm font-semibold text-[#111827]">Notifications</h2>
               {unreadCount > 0 && (
                 <span className="px-1.5 py-0.5 rounded-[4px] bg-red-50 text-[#ed1c24] border border-red-200 text-[11px] font-semibold tabular-nums">
-                  {unreadCount} unread
+                  <AnimatedNumber value={unreadCount} /> unread
                 </span>
               )}
             </div>

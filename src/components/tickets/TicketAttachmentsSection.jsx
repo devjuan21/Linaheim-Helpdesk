@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Paperclip,
   Download,
@@ -14,6 +14,7 @@ import {
   X,
   ExternalLink,
   Loader2,
+  Trash2,
 } from 'lucide-react';
 import Card from '../ui/Card';
 import Button from '../ui/Button';
@@ -21,8 +22,11 @@ import {
   fetchTicketAttachments,
   getAttachmentSignedUrl,
   downloadAttachment,
+  deleteTicketAttachment,
 } from '../../services/ticketService';
 import { useToast } from '../../context/useToast';
+import { useAuth } from '../../context/useAuth';
+import { subscribeToTicketAttachments } from '../../services/realtimeService';
 
 /**
  * Maps MIME types and file extensions to semantic visual icons and format badges.
@@ -158,13 +162,17 @@ function formatDateTime(isoString) {
 export default function TicketAttachmentsSection({
   ticketId,
   initialAttachments = null,
+  ticketOnly = false,
+  refreshTrigger = 0,
   className = '',
 }) {
   const { toast } = useToast();
+  const { profile, role } = useAuth();
   const [attachments, setAttachments] = useState(initialAttachments || []);
   const [isLoading, setIsLoading] = useState(!initialAttachments);
   const [loadError, setLoadError] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
   const [previewModal, setPreviewModal] = useState({
     isOpen: false,
     url: null,
@@ -172,27 +180,52 @@ export default function TicketAttachmentsSection({
     isLoading: false,
   });
 
-  const loadAttachments = useCallback(async () => {
-    if (!ticketId) return;
-    setIsLoading(true);
-    setLoadError(null);
-    try {
-      const { attachments: data, error } = await fetchTicketAttachments(ticketId);
-      if (error) {
-        setLoadError(error);
-      } else {
-        setAttachments(data || []);
+  const loadAttachments = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!ticketId) return;
+      if (!silent) {
+        setIsLoading(true);
+        setLoadError(null);
       }
-    } catch (err) {
-      setLoadError(err.message || 'Failed to retrieve ticket attachments.');
-    } finally {
-      setIsLoading(false);
-    }
-  }, [ticketId]);
+      try {
+        const { attachments: data, error } = await fetchTicketAttachments(ticketId);
+        if (error) {
+          if (!silent) setLoadError(error);
+        } else {
+          const list = data || [];
+          setAttachments(ticketOnly ? list.filter((item) => !item.message_id) : list);
+          setLoadError(null);
+        }
+      } catch (err) {
+        if (!silent) {
+          setLoadError(err.message || 'Failed to retrieve ticket attachments.');
+        }
+      } finally {
+        if (!silent) setIsLoading(false);
+      }
+    },
+    [ticketId, ticketOnly]
+  );
+
+  const loadAttachmentsRef = useRef(loadAttachments);
+  useEffect(() => {
+    loadAttachmentsRef.current = loadAttachments;
+  }, [loadAttachments]);
 
   useEffect(() => {
     loadAttachments();
-  }, [loadAttachments]);
+  }, [loadAttachments, refreshTrigger]);
+
+  useEffect(() => {
+    if (!ticketId) return undefined;
+    const unsubscribe = subscribeToTicketAttachments(
+      () => {
+        loadAttachmentsRef.current({ silent: true });
+      },
+      { filter: `ticket_id=eq.${ticketId}`, debounceMs: 250 }
+    );
+    return () => unsubscribe();
+  }, [ticketId]);
 
   const handleDownload = async (att) => {
     if (downloadingId === att.id) return;
@@ -204,6 +237,24 @@ export default function TicketAttachmentsSection({
       toast.error(err.message || 'Failed to download attachment. Please retry.', 4000);
     } finally {
       setDownloadingId(null);
+    }
+  };
+
+  const handleDelete = async (att) => {
+    if (deletingId === att.id) return;
+    setDeletingId(att.id);
+    try {
+      const res = await deleteTicketAttachment(att);
+      if (res.success) {
+        setAttachments((prev) => prev.filter((item) => item.id !== att.id));
+        toast.success(`Deleted "${att.file_name}"`, 3000);
+      } else {
+        toast.error(res.error || 'Failed to delete attachment.', 4000);
+      }
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete attachment.', 4000);
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -401,6 +452,23 @@ export default function TicketAttachmentsSection({
                     )}
                     <span>{isDownloading ? 'Downloading...' : 'Download'}</span>
                   </button>
+
+                  {(role === 'super_admin' || role === 'admin' || (profile?.id && att.uploaded_by === profile.id)) && (
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(att)}
+                      disabled={deletingId === att.id}
+                      className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                      title={`Delete ${att.file_name}`}
+                      aria-label={`Delete ${att.file_name}`}
+                    >
+                      {deletingId === att.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-red-600" />
+                      ) : (
+                        <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                      )}
+                    </button>
+                  )}
                 </div>
               </li>
             );

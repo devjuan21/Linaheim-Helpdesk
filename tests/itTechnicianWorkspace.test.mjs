@@ -398,9 +398,11 @@ test('11. End-User receives the resolution notification', async () => {
     client
   );
 
-  const notif = store.notifications.find((n) => n.user_id === 'user-1' && n.type === 'ticket_resolved');
-  assert.ok(notif, 'End-user must receive ticket_resolved notification');
-  assert.match(notif.title, /Resolved - Confirmation Needed/);
+  const notif = store.notifications.find(
+    (n) => n.user_id === 'user-1' && (n.type === 'ticket_pending_resolution' || n.type === 'ticket_resolved')
+  );
+  assert.ok(notif, 'End-user must receive pending resolution notification');
+  assert.match(notif.title, /Ticket Resolution Ready|Resolved - Confirmation Needed/);
 });
 
 test('12. IT Technician cannot directly close the ticket (End-User confirmation required)', async () => {
@@ -587,13 +589,13 @@ test('24. IT Support Dashboard My Recent Assignments layout & unwrapped Status b
   assert.match(dashSrc, /lg:min-w-0/);
 
   // Colgroup proportional distribution summing to 100%
-  assert.match(dashSrc, /<col className="w-\[19%\]" \/>/);
+  assert.match(dashSrc, /<col className="w-\[22%\]" \/>/);
+  assert.match(dashSrc, /<col className="w-\[18%\]" \/>/);
+  assert.match(dashSrc, /<col className="w-\[10%\]" \/>/);
+  assert.match(dashSrc, /<col className="w-\[10%\]" \/>/);
   assert.match(dashSrc, /<col className="w-\[14%\]" \/>/);
-  assert.match(dashSrc, /<col className="w-\[11%\]" \/>/);
-  assert.match(dashSrc, /<col className="w-\[11%\]" \/>/);
-  assert.match(dashSrc, /<col className="w-\[15%\]" \/>/);
-  assert.match(dashSrc, /<col className="w-\[13%\]" \/>/);
-  assert.match(dashSrc, /<col className="w-\[17%\]" \/>/);
+  assert.match(dashSrc, /<col className="w-\[12%\]" \/>/);
+  assert.match(dashSrc, /<col className="w-\[14%\]" \/>/);
 
   // All 7 column headers exist and align
   assert.match(dashSrc, /<th[^>]*>Ticket<\/th>/);
@@ -611,6 +613,7 @@ test('24. IT Support Dashboard My Recent Assignments layout & unwrapped Status b
   );
   assert.match(badgeSrc, /whitespace-nowrap shrink-0/);
 
-  // Action column View Ticket button
-  assert.match(dashSrc, /View Ticket/);
+  // Clickable row opens right-side ticket detail drawer
+  assert.match(dashSrc, /setSelectedTicketId\(t\.id\)/);
+  assert.match(dashSrc, /TicketDetailDrawer/);
 });

@@ -7,7 +7,6 @@ import {
   X,
   ArrowUpDown,
   Ticket,
-  ChevronRight,
   Inbox
 } from 'lucide-react';
 import Card from '../../components/ui/Card';
@@ -15,15 +14,18 @@ import Button from '../../components/ui/Button';
 import EmptyState from '../../components/ui/EmptyState';
 import StatusBadge from '../../components/ui/StatusBadge';
 import PriorityBadge from '../../components/ui/PriorityBadge';
+import AnimatedNumber from '../../components/ui/AnimatedNumber';
 import { useHelpdesk } from '../../context/useHelpdesk';
 import {
   CATEGORY_OPTIONS,
   TICKET_STATUSES,
   TICKET_PRIORITIES,
 } from '../../data/categories';
+import TicketDetailDrawer from '../../components/tickets/TicketDetailDrawer';
 
 export default function MyTickets() {
-  const { tickets, metrics } = useHelpdesk();
+  const { tickets, metrics, refreshUserTickets } = useHelpdesk();
+  const [selectedTicketId, setSelectedTicketId] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const statusFromQuery = searchParams.get('status');
 
@@ -43,6 +45,24 @@ export default function MyTickets() {
       setSelectedStatus('All');
     }
   }, [statusFromQuery]);
+
+  // Open target ticket in side panel when navigated from a notification (?openTicket=<id>)
+  useEffect(() => {
+    const openTicketId = searchParams.get('openTicket');
+    if (!openTicketId) return;
+
+    if (searchQuery || selectedStatus !== 'All' || selectedPriority !== 'All' || selectedCategory !== 'All') {
+      setSearchQuery('');
+      setSelectedStatus('All');
+      setSelectedPriority('All');
+      setSelectedCategory('All');
+    }
+
+    setSelectedTicketId(openTicketId);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('openTicket');
+    setSearchParams(nextParams, { replace: true });
+  }, [searchParams, searchQuery, selectedStatus, selectedPriority, selectedCategory, setSearchParams]);
 
   // Summary counts configuration
   const summaryCounters = [
@@ -147,7 +167,7 @@ export default function MyTickets() {
           >
             <span className="text-xs font-medium text-gray-500">{item.label}</span>
             <span className="text-lg font-bold text-gray-900 tabular-nums">
-              {item.count}
+              <AnimatedNumber value={item.count} />
             </span>
           </div>
         ))}
@@ -324,12 +344,22 @@ export default function MyTickets() {
                     <th scope="col" className="px-5 py-3">Status</th>
                     <th scope="col" className="px-5 py-3">Created</th>
                     <th scope="col" className="px-5 py-3">Last Updated</th>
-                    <th scope="col" className="px-5 py-3 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {processedTickets.map((t) => (
-                    <tr key={t.id} className="hover:bg-gray-50/60 transition-colors">
+                    <tr
+                      key={t.id}
+                      tabIndex={0}
+                      onClick={() => setSelectedTicketId(t.uuid || t.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedTicketId(t.uuid || t.id);
+                        }
+                      }}
+                      className="hover:bg-gray-50/80 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ed1c24] focus:bg-red-50/40"
+                    >
                       <td className="px-5 py-3.5 font-mono text-xs font-semibold text-gray-700">
                         {t.id}
                       </td>
@@ -356,15 +386,6 @@ export default function MyTickets() {
                       <td className="px-5 py-3.5 text-xs text-gray-500 whitespace-nowrap">
                         {formatDate(t.updatedAt || t.createdAt)}
                       </td>
-                      <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                        <Link
-                          to={`/my-tickets/${t.id}`}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-[#ed1c24] hover:text-[#c1121f] transition-colors"
-                        >
-                          View Details
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </Link>
-                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -374,7 +395,19 @@ export default function MyTickets() {
             {/* Mobile Card List View */}
             <div className="md:hidden divide-y divide-gray-100">
               {processedTickets.map((t) => (
-                <div key={t.id} className="p-4 space-y-2.5">
+                <div
+                  key={t.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelectedTicketId(t.uuid || t.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedTicketId(t.uuid || t.id);
+                    }
+                  }}
+                  className="p-4 space-y-2.5 hover:bg-gray-50/80 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ed1c24] focus:bg-red-50/40"
+                >
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-xs font-semibold text-gray-700">
                       {t.id}
@@ -396,13 +429,7 @@ export default function MyTickets() {
 
                   <div className="flex items-center justify-between text-xs text-gray-400 pt-1 border-t border-gray-50">
                     <span>Created: {formatDate(t.createdAt)}</span>
-                    <Link
-                      to={`/my-tickets/${t.id}`}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#ed1c24]"
-                    >
-                      View Details
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </Link>
+                    <span>Updated: {formatDate(t.updatedAt || t.createdAt)}</span>
                   </div>
                 </div>
               ))}
@@ -410,6 +437,13 @@ export default function MyTickets() {
           </div>
         )}
       </Card>
+
+      <TicketDetailDrawer
+        isOpen={Boolean(selectedTicketId)}
+        ticketId={selectedTicketId}
+        onClose={() => setSelectedTicketId(null)}
+        onTicketUpdated={() => refreshUserTickets && refreshUserTickets()}
+      />
     </div>
   );
 }

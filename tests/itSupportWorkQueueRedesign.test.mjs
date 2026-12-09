@@ -47,7 +47,8 @@ test('ITSupportTickets Assigned Work Queue includes compact header, single-row f
   ]) {
     assert.ok(src.includes(col), `Missing column: ${col}`);
   }
-  assert.ok(src.includes('Open Workspace'));
+  assert.ok(src.includes('setSelectedTicketId(t.id)'));
+  assert.ok(src.includes('TicketDetailDrawer'));
   assert.ok(src.includes('md:hidden'));
   assert.ok(src.includes('fetchTechnicianTickets'));
 });

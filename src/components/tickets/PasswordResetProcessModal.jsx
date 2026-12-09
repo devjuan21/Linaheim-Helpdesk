@@ -1021,7 +1021,7 @@ export default function PasswordResetProcessModal({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-start text-xs">
                   <FormField label="New Password" required>
                     <div className="relative">
                       <Input
@@ -1032,6 +1032,7 @@ export default function PasswordResetProcessModal({
                           setCustomPassword(e.target.value);
                           if (errorMessage) setErrorMessage(null);
                         }}
+                        className="pr-10 focus:ring-0"
                         required
                       />
                       <button
@@ -1056,6 +1057,7 @@ export default function PasswordResetProcessModal({
                           setConfirmCustomPassword(e.target.value);
                           if (errorMessage) setErrorMessage(null);
                         }}
+                        className="pr-10 focus:ring-0"
                         required
                       />
                       <button

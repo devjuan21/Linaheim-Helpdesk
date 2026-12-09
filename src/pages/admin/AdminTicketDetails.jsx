@@ -26,7 +26,7 @@ import { supabase } from '../../utils/supabase';
 import { fetchITSupportTeam, assignTicket, updateTicketPriority } from '../../services/admin/adminService';
 import PasswordResetProcessModal from '../../components/tickets/PasswordResetProcessModal';
 import { TICKET_PRIORITIES } from '../../data/categories';
-import { subscribeToTicketChanges } from '../../services/realtimeService';
+import { subscribeToTicketStream } from '../../services/realtimeService';
 import TicketAttachmentsSection from '../../components/tickets/TicketAttachmentsSection';
 import { isPasswordChangeRequest } from '../../services/passwordTicketService';
 
@@ -166,13 +166,10 @@ export default function AdminTicketDetails() {
   useEffect(() => {
     loadTicketDetails();
 
-    // Real-time synchronization when this specific ticket updates in Supabase
-    const unsubscribe = subscribeToTicketChanges(
-      () => {
-        loadTicketDetails();
-      },
-      { channelPrefix: 'admin-ticket-details', filter: `id=eq.${ticketId}` }
-    );
+    // Real-time synchronization when this ticket, its messages, attachments, or activity update
+    const unsubscribe = subscribeToTicketStream(ticketId, () => {
+      loadTicketDetails({ silent: true });
+    });
 
     return () => {
       unsubscribe();
@@ -182,9 +179,15 @@ export default function AdminTicketDetails() {
   const handleAssignChange = async (techId) => {
     setIsAssigning(true);
     try {
-      const { error } = await assignTicket(ticketId, techId || null);
+      const { error } = await assignTicket(ticketId, techId || null, {
+        actorId: profile?.id || null,
+        actorName:
+          profile?.fullName ||
+          `${profile?.firstName || ''} ${profile?.lastName || ''}`.trim() ||
+          'Administrator',
+      });
       if (!error) {
-        loadTicketDetails();
+        loadTicketDetails({ silent: true });
       }
     } finally {
       setIsAssigning(false);
@@ -282,29 +285,40 @@ export default function AdminTicketDetails() {
         if (replyFile && msgData) {
           const sanitizedName = replyFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
           const storagePath = `tickets/${ticketId}/${Date.now()}-${sanitizedName}`;
+          let storageUploaded = false;
           try {
             if (supabase.storage && supabase.storage.from) {
-              await supabase.storage.from('ticket-attachments').upload(storagePath, replyFile, {
-                cacheControl: '3600',
-                upsert: false,
-              });
+              const { error: uploadErr } = await supabase.storage
+                .from('ticket-attachments')
+                .upload(storagePath, replyFile, {
+                  cacheControl: '3600',
+                  upsert: false,
+                  contentType: replyFile.type || undefined,
+                });
+              if (uploadErr) {
+                console.warn('Storage upload error for admin reply:', uploadErr);
+              } else {
+                storageUploaded = true;
+              }
             }
           } catch (uploadErr) {
             console.warn('Storage upload error for admin reply:', uploadErr);
           }
 
-          try {
-            await supabase.from('ticket_attachments').insert({
-              ticket_id: ticketId,
-              message_id: msgData.id,
-              uploaded_by: profile?.id,
-              file_name: replyFile.name,
-              file_size_bytes: replyFile.size || 0,
-              mime_type: replyFile.type || 'application/octet-stream',
-              storage_path: storagePath,
-            });
-          } catch (attErr) {
-            console.warn('Attachment db error for admin reply:', attErr);
+          if (storageUploaded) {
+            try {
+              await supabase.from('ticket_attachments').insert({
+                ticket_id: ticketId,
+                message_id: msgData.id,
+                uploaded_by: profile?.id,
+                file_name: replyFile.name,
+                file_size_bytes: replyFile.size || 0,
+                mime_type: replyFile.type || 'application/octet-stream',
+                storage_path: storagePath,
+              });
+            } catch (attErr) {
+              console.warn('Attachment db error for admin reply:', attErr);
+            }
           }
         }
 

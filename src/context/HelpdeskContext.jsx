@@ -1,14 +1,25 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { HelpdeskContext } from './HelpdeskContextInstance';
 import { useAuth } from './useAuth';
+import { useToast } from './useToast';
 import { supabase } from '../utils/supabase';
-import { subscribeToTicketChanges, subscribeToNotificationChanges } from '../services/realtimeService';
+import {
+  subscribeToTicketChanges,
+  subscribeToTicketMessages,
+  subscribeToTicketActivity,
+  subscribeToNotificationChanges,
+  subscribeToRealtimeStatus,
+  getRealtimeStatus,
+  resetRealtimeHub,
+} from '../services/realtimeService';
 import {
   fetchUserNotifications,
   markNotificationAsRead,
   markAllNotificationsAsRead,
   deleteNotification,
   normalizeNotification,
+  getNotificationTicketsListPath,
+  getNotificationToastType,
 } from '../services/notificationService';
 
 const LEGACY_SEED_IDS = new Set(['HD-1001', 'HD-1002', 'HD-1003', 'HD-1004']);
@@ -52,6 +63,10 @@ export function normalizeDatabaseTicket(row) {
     priority: row.priority || 'Medium',
     status: row.status || 'New',
     assigned_to: row.assigned_to || null,
+    previous_assigned_to: row.previous_assigned_to || null,
+    return_reason: row.return_reason || null,
+    returned_at: row.returned_at || null,
+    return_count: Number(row.return_count || 0),
     technicianName: assigneeName || latestResolutionMsg?.author_name || row.technicianName || 'IT Support Technician',
     resolutionSummary: extractedResolutionSummary,
     resolvedAt: row.resolved_at || row.resolvedAt || latestResolutionMsg?.created_at || null,
@@ -116,7 +131,39 @@ export function HelpdeskProvider({ children }) {
     }
   });
 
-  const { profile: authProfile, logout: authLogout } = useAuth();
+  const { profile: authProfile, role: authRole, logout: authLogout } = useAuth();
+  const [realtimeStatus, setRealtimeStatus] = useState(() => getRealtimeStatus());
+
+  useEffect(() => subscribeToRealtimeStatus(setRealtimeStatus), []);
+  const { toast } = useToast();
+  const [activeDrawerTicketId, setActiveDrawerTicketId] = useState(null);
+  const navigatorRef = useRef(null);
+  const shownToastIdsRef = useRef(new Set());
+  const hasCompletedInitialNotifLoadRef = useRef(false);
+
+  const registerNavigator = useCallback((navFn) => {
+    navigatorRef.current = typeof navFn === 'function' ? navFn : null;
+  }, []);
+
+  const openTicketDrawer = useCallback(
+    (ticketId, notification = null) => {
+      if (!ticketId) return;
+      const targetPath = getNotificationTicketsListPath(
+        notification || { ticket_id: ticketId },
+        authRole
+      );
+      if (targetPath && typeof navigatorRef.current === 'function') {
+        navigatorRef.current(targetPath);
+        return;
+      }
+      setActiveDrawerTicketId(ticketId);
+    },
+    [authRole]
+  );
+
+  const closeTicketDrawer = useCallback(() => {
+    setActiveDrawerTicketId(null);
+  }, []);
   const [overrideProfile, setOverrideProfile] = useState(null);
   const userProfile = overrideProfile || authProfile || null;
   const setUserProfile = setOverrideProfile;
@@ -145,8 +192,48 @@ export function HelpdeskProvider({ children }) {
     }
   });
 
+  // Load seen-toast IDs from sessionStorage when user changes so refresh/reconnect never replays toasts
+  useEffect(() => {
+    hasCompletedInitialNotifLoadRef.current = false;
+    if (!authProfile?.id) {
+      shownToastIdsRef.current = new Set();
+      return;
+    }
+    try {
+      const raw = sessionStorage.getItem(`linaheim_seen_toast_ids_${authProfile.id}`);
+      const parsed = raw ? JSON.parse(raw) : [];
+      shownToastIdsRef.current = new Set(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      shownToastIdsRef.current = new Set();
+    }
+  }, [authProfile?.id]);
+
+  const persistSeenToastIds = useCallback((userId) => {
+    if (!userId) return;
+    try {
+      const recent = Array.from(shownToastIdsRef.current).slice(-200);
+      sessionStorage.setItem(`linaheim_seen_toast_ids_${userId}`, JSON.stringify(recent));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
+
+  const markAsRead = useCallback(async (notificationId) => {
+    if (!notificationId) return;
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === notificationId ? { ...n, read: true, is_read: true } : n))
+    );
+    if (authProfile?.id && !String(notificationId).startsWith('notif-')) {
+      try {
+        await markNotificationAsRead(notificationId, true, authProfile.id, supabase);
+      } catch (err) {
+        console.warn('Failed to update notification read status in database:', err);
+      }
+    }
+  }, [authProfile?.id]);
+
   // Dedicated notifications refresh function
-  const refreshNotifications = useCallback(async () => {
+  const refreshNotifications = useCallback(async ({ triggerToasts = false } = {}) => {
     if (!authProfile?.id) {
       setNotifications([]);
       return;
@@ -155,11 +242,46 @@ export function HelpdeskProvider({ children }) {
       const { notifications: data, error } = await fetchUserNotifications(authProfile.id, supabase);
       if (!error && Array.isArray(data)) {
         setNotifications(data);
+
+        if (!hasCompletedInitialNotifLoadRef.current || !triggerToasts) {
+          data.forEach((n) => {
+            if (n?.id) shownToastIdsRef.current.add(n.id);
+          });
+          persistSeenToastIds(authProfile.id);
+          hasCompletedInitialNotifLoadRef.current = true;
+          return;
+        }
+
+        const unseenUnread = data.filter(
+          (n) => n?.id && !(n.is_read || n.read) && !shownToastIdsRef.current.has(n.id)
+        );
+        if (unseenUnread.length > 0) {
+          unseenUnread.forEach((n) => {
+            shownToastIdsRef.current.add(n.id);
+            const toastType = getNotificationToastType(n);
+            const actionLabel = 'View Ticket';
+            toast({
+              title: n.title || 'New Notification',
+              message: n.message,
+              type: toastType,
+              duration: 6000,
+              dedupeKey: `notif-${n.id}`,
+              actionLabel: n.ticket_id ? actionLabel : undefined,
+              onAction: n.ticket_id
+                ? () => {
+                    markAsRead(n.id);
+                    openTicketDrawer(n.ticket_id, n);
+                  }
+                : undefined,
+            });
+          });
+          persistSeenToastIds(authProfile.id);
+        }
       }
     } catch {
       // Keep current state if offline
     }
-  }, [authProfile?.id]);
+  }, [authProfile?.id, markAsRead, openTicketDrawer, persistSeenToastIds, toast]);
 
   const refreshUserTickets = useCallback(async () => {
     if (!authProfile?.id) return;
@@ -192,11 +314,7 @@ export function HelpdeskProvider({ children }) {
           `)
           .eq('requester_id', authProfile.id)
           .order('created_at', { ascending: false }),
-        supabase
-          .from('notifications')
-          .select('*, tickets:ticket_id (ticket_number, subject, requester_name)')
-          .eq('user_id', authProfile.id)
-          .order('created_at', { ascending: false }),
+        fetchUserNotifications(authProfile.id, supabase),
       ]);
 
       if (!ticketRes.error && Array.isArray(ticketRes.data)) {
@@ -204,9 +322,14 @@ export function HelpdeskProvider({ children }) {
         setTickets(normalized);
       }
 
-      if (!notifRes.error && Array.isArray(notifRes.data)) {
-        const mappedNotifs = notifRes.data.map(normalizeNotification).filter(Boolean);
+      if (!notifRes.error && Array.isArray(notifRes.notifications)) {
+        const mappedNotifs = notifRes.notifications;
         setNotifications(mappedNotifs);
+        mappedNotifs.forEach((n) => {
+          if (n?.id) shownToastIdsRef.current.add(n.id);
+        });
+        persistSeenToastIds(authProfile.id);
+        hasCompletedInitialNotifLoadRef.current = true;
       }
     } catch {
       // Keep current state if offline
@@ -217,6 +340,7 @@ export function HelpdeskProvider({ children }) {
   useEffect(() => {
     if (!authProfile?.id) {
       setNotifications([]);
+      resetRealtimeHub();
       return;
     }
     try {
@@ -232,33 +356,68 @@ export function HelpdeskProvider({ children }) {
     }
   }, [authProfile?.id, getScopedNotifKey]);
 
+  // Always-current callbacks for long-lived Realtime handlers (avoids stale closures AND channel churn)
+  const refreshUserTicketsRef = useRef(refreshUserTickets);
+  const refreshNotificationsRef = useRef(refreshNotifications);
+  useEffect(() => {
+    refreshUserTicketsRef.current = refreshUserTickets;
+    refreshNotificationsRef.current = refreshNotifications;
+  }, [refreshUserTickets, refreshNotifications]);
+
   useEffect(() => {
     if (!authProfile?.id) {
       setNotifications([]);
+      resetRealtimeHub();
       return;
     }
 
     refreshUserTickets();
 
+    // Callbacks are read through refs so the Realtime channels are created once per user/role and are
+    // NOT torn down and rebuilt whenever callback identities change during React renders.
     const unsubscribeTickets = subscribeToTicketChanges(
       () => {
-        refreshUserTickets();
+        refreshUserTicketsRef.current();
       },
       { channelPrefix: 'helpdesk-context', filter: `requester_id=eq.${authProfile.id}` }
     );
 
+    // Only End Users need message/activity feeds here (their ticket cards embed them). Staff roles load
+    // those through their own ticket-scoped streams, so they skip these broad subscriptions.
+    const isEndUserRole = authRole === 'end_user';
+    const unsubscribeMessages = isEndUserRole
+      ? subscribeToTicketMessages(
+          () => {
+            refreshUserTicketsRef.current();
+          },
+          { channelPrefix: 'helpdesk-context-messages', debounceMs: 300 }
+        )
+      : () => {};
+
+    const unsubscribeActivity = isEndUserRole
+      ? subscribeToTicketActivity(
+          () => {
+            refreshUserTicketsRef.current();
+          },
+          { channelPrefix: 'helpdesk-context-activity', debounceMs: 300 }
+        )
+      : () => {};
+
     const unsubscribeNotifications = subscribeToNotificationChanges(
-      () => {
-        refreshNotifications();
+      (payload) => {
+        const isInsert = payload?.eventType === 'INSERT';
+        refreshNotificationsRef.current({ triggerToasts: isInsert });
       },
       { channelPrefix: 'helpdesk-notifs', filter: `user_id=eq.${authProfile.id}` }
     );
 
     return () => {
       unsubscribeTickets();
+      unsubscribeMessages();
+      unsubscribeActivity();
       unsubscribeNotifications();
     };
-  }, [refreshUserTickets, refreshNotifications, authProfile?.id]);
+  }, [authProfile?.id, authRole]);
 
   // Sync state to local storage for persistent sessions
   useEffect(() => {
@@ -297,6 +456,7 @@ export function HelpdeskProvider({ children }) {
 
   const logout = async () => {
     const currentId = authProfile?.id;
+    resetRealtimeHub();
     setUserProfile(null);
     setTickets([]);
     setNotifications([]);
@@ -437,6 +597,39 @@ export function HelpdeskProvider({ children }) {
     ]);
   };
 
+  // Reopen ticket and return to Admin / Super Admin for review & reassignment
+  const returnTicketForReview = (ticketId, reason) => {
+    const nowIso = new Date().toISOString();
+    updateTicket(ticketId, (current) => ({
+      ...current,
+      status: 'Reopened',
+      assigned_to: null,
+      return_reason: reason,
+      returned_at: nowIso,
+      confirmed_at: null,
+      updatedAt: nowIso,
+      conversation: [
+        ...(current.conversation || []),
+        {
+          id: `msg-${Date.now()}`,
+          author: userProfile?.name || 'Requester',
+          text: `Resolution Rejected & Ticket Reopened: ${reason}`,
+          timestamp: nowIso,
+          isStaff: false,
+        },
+      ],
+      timeline: [
+        ...(current.timeline || []),
+        {
+          id: `evt-${Date.now()}`,
+          title: 'Ticket Reopened',
+          description: `End User rejected resolution: ${reason}`,
+          timestamp: nowIso,
+        },
+      ],
+    }));
+  };
+
   // Reopen ticket
   const reopenTicket = (ticketId, reason) => {
     updateTicket(ticketId, (current) => ({
@@ -479,20 +672,6 @@ export function HelpdeskProvider({ children }) {
   };
 
   // Notification action handlers (optimistic UI update + Supabase persistence)
-  const markAsRead = async (notificationId) => {
-    if (!notificationId) return;
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === notificationId ? { ...n, read: true, is_read: true } : n))
-    );
-    if (authProfile?.id && !String(notificationId).startsWith('notif-')) {
-      try {
-        await markNotificationAsRead(notificationId, true, authProfile.id, supabase);
-      } catch (err) {
-        console.warn('Failed to update notification read status in database:', err);
-      }
-    }
-  };
-
   const toggleRead = async (notificationId) => {
     if (!notificationId) return;
     const target = notifications.find((n) => n.id === notificationId);
@@ -540,6 +719,7 @@ export function HelpdeskProvider({ children }) {
     addTicketReply,
     resolveTicket,
     reopenTicket,
+    returnTicketForReview,
     refreshUserTickets,
     refreshNotifications,
     clearAllLocalTickets,
@@ -554,6 +734,11 @@ export function HelpdeskProvider({ children }) {
     logout,
     metrics,
     unreadNotificationCount,
+    activeDrawerTicketId,
+    openTicketDrawer,
+    closeTicketDrawer,
+    registerNavigator,
+    realtimeStatus,
   };
 
   return (

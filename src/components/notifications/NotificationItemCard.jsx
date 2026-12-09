@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import {
   getNotificationCategoryMeta,
-  getNotificationTargetRoute,
+  getNotificationTicketsListPath,
 } from '../../services/notificationService';
 
 const ICON_BY_TYPE = {
@@ -78,14 +78,16 @@ export default function NotificationItemCard({
   role,
   onMarkRead,
   onToggleRead,
+  onOpenTicket,
 }) {
   const navigate = useNavigate();
   if (!notification) return null;
 
   const isRead = Boolean(notification.read || notification.is_read);
   const categoryMeta =
-    notification.categoryMeta || getNotificationCategoryMeta(notification.type);
-  const targetRoute = getNotificationTargetRoute(notification, role);
+    getNotificationCategoryMeta(notification.type, notification.title);
+  const ticketId = notification.ticket_id || notification.ticketId;
+  const targetRoute = getNotificationTicketsListPath(notification, role);
   const Icon = ICON_BY_TYPE[String(notification.type || '').toLowerCase()] || Bell;
   const formattedTime = formatNotificationDate(
     notification.created_at || notification.timestamp
@@ -98,6 +100,10 @@ export default function NotificationItemCard({
     }
     if (targetRoute) {
       navigate(targetRoute);
+      return;
+    }
+    if (ticketId && typeof onOpenTicket === 'function') {
+      onOpenTicket(ticketId);
     }
   };
 

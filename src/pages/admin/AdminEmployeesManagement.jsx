@@ -4,28 +4,17 @@ import {
   Search,
   UserPlus,
   RefreshCw,
-  CheckCircle2,
   AlertTriangle,
-  UserX,
-  UserCheck,
   Trash2,
-  Edit2,
-  Eye,
-  EyeOff,
-  Copy,
-  Check,
-  KeyRound,
   ChevronLeft,
   ChevronRight,
-  ShieldCheck,
-  Lock
+  X
 } from 'lucide-react';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import { useAuth } from '../../context/useAuth';
 import { useToast } from '../../context/useToast';
-import { supabase } from '../../utils/supabase';
 import {
   fetchDirectoryUsers,
   adminSetUserActiveStatus,
@@ -33,9 +22,10 @@ import {
   fetchProvisioningMetadata,
   adminUpdateUserAccount,
   adminInitiatePasswordReset,
-  adminGetTemporaryPassword,
 } from '../../services/authService';
 import AccountProvisioningModal from '../../components/auth/AccountProvisioningModal';
+import EmployeeDetailDrawer from '../../components/employees/EmployeeDetailDrawer';
+import { subscribeToProfileChanges } from '../../services/realtimeService';
 
 export default function AdminEmployeesManagement() {
   const { profile, role } = useAuth();
@@ -46,6 +36,7 @@ export default function AdminEmployeesManagement() {
   const [departments, setDepartments] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -72,15 +63,10 @@ export default function AdminEmployeesManagement() {
   // Modals state
   const [isProvisionModalOpen, setIsProvisionModalOpen] = useState(false);
 
-  // Account Details View Modal
-  const [selectedAccount, setSelectedAccount] = useState(null);
-  const [accountTickets, setAccountTickets] = useState([]);
-  const [isLoadingTickets, setIsLoadingTickets] = useState(false);
-  const [retrievedTempPassword, setRetrievedTempPassword] = useState(null);
-  const [showTempPassword, setShowTempPassword] = useState(false);
-  const [isLoadingTempPassword, setIsLoadingTempPassword] = useState(false);
-  const [copiedTempPassword, setCopiedTempPassword] = useState(false);
-  const [tempPasswordError, setTempPasswordError] = useState('');
+  // Right-side Employee Details Drawer state
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState(null);
+  const [selectedEmployeeSummary, setSelectedEmployeeSummary] = useState(null);
+  const [drawerRefreshKey, setDrawerRefreshKey] = useState(0);
 
   // Edit Account Modal
   const [editCandidate, setEditCandidate] = useState(null);
@@ -101,8 +87,11 @@ export default function AdminEmployeesManagement() {
   const [deleteCandidate, setDeleteCandidate] = useState(null);
   const [deleteReason, setDeleteReason] = useState('');
 
-  const loadData = async () => {
-    setIsLoading(true);
+  const loadData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setIsLoading(true);
+      setLoadError(null);
+    }
     try {
       const [userRes, metaRes] = await Promise.all([
         fetchDirectoryUsers(),
@@ -117,77 +106,44 @@ export default function AdminEmployeesManagement() {
               )
             : userRes.data;
         setEmployees(scopedUsers);
-      } else if (userRes.error) {
+        if (silent) setLoadError(null);
+      } else if (userRes.error && !silent) {
+        setEmployees([]);
+        setLoadError(userRes.error.message || 'Failed to load user directory.');
         setFeedback({ type: 'error', message: userRes.error.message || 'Failed to load user directory.' });
       }
 
       if (metaRes.departments) setDepartments(metaRes.departments);
       if (metaRes.companies) setCompanies(metaRes.companies);
+    } catch (err) {
+      if (!silent) {
+        setEmployees([]);
+        setLoadError(err?.message || 'Failed to load user directory.');
+      }
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
-  };
+  }, [isAdmin, isSuperAdmin, profile?.company_id]);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
-  // Fetch account-related ticket history when viewing details
-  const handleOpenDetails = async (user) => {
-    setSelectedAccount(user);
-    setAccountTickets([]);
-    setIsLoadingTickets(true);
-    setRetrievedTempPassword(null);
-    setShowTempPassword(false);
-    setCopiedTempPassword(false);
-    setTempPasswordError('');
-    try {
-      const { data } = await supabase
-        .from('tickets')
-        .select('id, ticket_number, subject, status, priority, created_at')
-        .or(`requester_id.eq.${user.id},assigned_to.eq.${user.id}`)
-        .order('created_at', { ascending: false })
-        .limit(6);
+  useEffect(() => {
+    const unsubscribe = subscribeToProfileChanges(
+      () => {
+        loadData({ silent: true });
+      },
+      { debounceMs: 300 }
+    );
+    return () => unsubscribe();
+  }, [loadData]);
 
-      setAccountTickets(data || []);
-    } catch (err) {
-      console.warn('Error loading account ticket history:', err);
-    } finally {
-      setIsLoadingTickets(false);
-    }
-  };
-
-  const handleFetchTemporaryPassword = async () => {
-    if (!selectedAccount?.id) return;
-    setIsLoadingTempPassword(true);
-    setTempPasswordError('');
-    try {
-      const { data, error } = await adminGetTemporaryPassword({ targetUserId: selectedAccount.id });
-      if (error) {
-        setTempPasswordError(error.message || 'Unable to retrieve temporary password.');
-      } else if (data?.temporary_password) {
-        setRetrievedTempPassword(data.temporary_password);
-        setShowTempPassword(true);
-      } else {
-        setTempPasswordError('Temporary password is no longer available.');
-      }
-    } catch (err) {
-      setTempPasswordError(err.message || 'An unexpected error occurred.');
-    } finally {
-      setIsLoadingTempPassword(false);
-    }
-  };
-
-  const handleCopyTemporaryPassword = async () => {
-    if (!retrievedTempPassword) return;
-    try {
-      await navigator.clipboard.writeText(retrievedTempPassword);
-      setCopiedTempPassword(true);
-      setTimeout(() => setCopiedTempPassword(false), 2000);
-    } catch {
-      setCopiedTempPassword(true);
-      setTimeout(() => setCopiedTempPassword(false), 2000);
-    }
+  const handleOpenEmployeeDrawer = (user) => {
+    setSelectedEmployeeId(user.id);
+    setSelectedEmployeeSummary(user);
   };
 
   // Open Edit Account Modal
@@ -229,6 +185,7 @@ export default function AdminEmployeesManagement() {
         });
         setEditCandidate(null);
         loadData();
+        setDrawerRefreshKey((k) => k + 1);
       }
     } finally {
       setIsSavingEdit(false);
@@ -273,6 +230,7 @@ export default function AdminEmployeesManagement() {
         setEmployees((prev) =>
           prev.map((e) => (e.id === user.id ? { ...e, isActive: !e.isActive } : e))
         );
+        setDrawerRefreshKey((k) => k + 1);
         setFeedback({
           type: 'success',
           message: `Account for ${user.name} has been ${user.isActive ? 'deactivated' : 'reactivated'}.`,
@@ -299,6 +257,10 @@ export default function AdminEmployeesManagement() {
         setFeedback({ type: 'error', message: error.message });
       } else {
         setEmployees((prev) => prev.filter((e) => e.id !== deleteCandidate.id));
+        if (selectedEmployeeId === deleteCandidate.id) {
+          setSelectedEmployeeId(null);
+          setSelectedEmployeeSummary(null);
+        }
         setFeedback({
           type: 'success',
           message: `Account ${deleteCandidate.name} was permanently removed. Ticket attribution preserved as SET NULL.`,
@@ -357,13 +319,84 @@ export default function AdminEmployeesManagement() {
     }
   };
 
+  const getInitials = (name, email) => {
+    const clean = (name || '').trim();
+    if (clean) {
+      const parts = clean.split(/\s+/);
+      if (parts.length >= 2) return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+      return clean.slice(0, 2).toUpperCase();
+    }
+    return (email || 'U')[0].toUpperCase();
+  };
+
+  const formatCreatedDate = (iso) => {
+    if (!iso) return 'N/A';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return 'N/A';
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  };
+
+  const hasActiveFilters =
+    Boolean(searchQuery.trim()) ||
+    roleFilter !== 'All' ||
+    statusFilter !== 'All' ||
+    departmentFilter !== 'All' ||
+    companyFilter !== 'All';
+
+  const handleClearFilters = () => {
+    setSearchQuery('');
+    setRoleFilter('All');
+    setStatusFilter('All');
+    setDepartmentFilter('All');
+    setCompanyFilter('All');
+    setCurrentPage(1);
+  };
+
+  const selectClass =
+    'h-9 px-2.5 border border-gray-200 rounded-[6px] text-xs font-medium bg-white text-gray-800 focus:outline-none focus:border-[#ed1c24] transition-colors cursor-pointer';
+
   return (
-    <div className="space-y-6">
-      {/* Filter & Search Bar */}
-      <Card className="p-4 bg-white border border-gray-200 rounded-[8px] shadow-xs space-y-3">
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+    <div className="space-y-5">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900 tracking-tight">Employees Directory</h1>
+          <p className="text-xs text-gray-600 mt-0.5">
+            Manage registered employee accounts, roles, and access status.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={loadData}
+            disabled={isLoading}
+            icon={RefreshCw}
+            className="h-9"
+          >
+            Refresh
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setIsProvisionModalOpen(true)}
+            icon={UserPlus}
+            className="h-9 bg-[#ed1c24] hover:bg-[#c1121f] text-white"
+          >
+            Create Account
+          </Button>
+        </div>
+      </div>
+
+      {/* Compact Search & Filter Toolbar */}
+      <Card noPadding className="p-3.5 bg-white border border-gray-200 rounded-[8px]">
+        <div className="flex flex-col xl:flex-row xl:items-center gap-2.5">
+          <div className="relative flex-1 min-w-0">
+            <Search
+              className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
             <input
               type="text"
               placeholder="Search by Employee ID, name, email, department, or company..."
@@ -372,11 +405,12 @@ export default function AdminEmployeesManagement() {
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
-              className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg text-xs placeholder:text-gray-400 focus:outline-none focus:border-[#ed1c24]"
+              aria-label="Search employees"
+              className="w-full h-9 pl-9 pr-3 border border-gray-200 rounded-[6px] text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-[#ed1c24]"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
             {/* Role Filter */}
             <select
               value={roleFilter}
@@ -384,7 +418,8 @@ export default function AdminEmployeesManagement() {
                 setRoleFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="px-2.5 py-2 border border-gray-300 rounded-lg text-xs bg-white text-gray-700"
+              aria-label="Filter by role"
+              className={selectClass}
             >
               <option value="All">All Roles</option>
               <option value="end_user">End User</option>
@@ -400,7 +435,8 @@ export default function AdminEmployeesManagement() {
                 setDepartmentFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="px-2.5 py-2 border border-gray-300 rounded-lg text-xs bg-white text-gray-700"
+              aria-label="Filter by department"
+              className={selectClass}
             >
               <option value="All">All Departments</option>
               {departments.map((d) => (
@@ -415,7 +451,8 @@ export default function AdminEmployeesManagement() {
                 setCompanyFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="px-2.5 py-2 border border-gray-300 rounded-lg text-xs bg-white text-gray-700"
+              aria-label="Filter by company"
+              className={selectClass}
             >
               <option value="All">All Companies</option>
               {companies.map((c) => (
@@ -430,205 +467,268 @@ export default function AdminEmployeesManagement() {
                 setStatusFilter(e.target.value);
                 setCurrentPage(1);
               }}
-              className="px-2.5 py-2 border border-gray-300 rounded-lg text-xs bg-white text-gray-700"
+              aria-label="Filter by status"
+              className={selectClass}
             >
               <option value="All">All Statuses</option>
               <option value="active">Active Only</option>
-              <option value="deactivated">Deactivated Only</option>
+              <option value="deactivated">Inactive Only</option>
             </select>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={loadData}
-                disabled={isLoading}
-                icon={RefreshCw}
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="inline-flex items-center justify-center gap-1 h-9 px-2.5 rounded-[6px] border border-gray-200 bg-gray-50 hover:bg-gray-100 text-xs font-medium text-gray-700 cursor-pointer transition-colors"
               >
-                Refresh
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => setIsProvisionModalOpen(true)}
-                icon={UserPlus}
-                className="bg-[#ED1C24] hover:bg-[#C1121F]"
-              >
-                Create Account
-              </Button>
-            </div>
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Clear</span>
+              </button>
+            )}
           </div>
+        </div>
+
+        <div className="mt-2.5 pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-500">
+          <span className="tabular-nums">
+            Showing <strong className="text-gray-900">{totalItems}</strong> of{' '}
+            <strong className="text-gray-900">{employees.length}</strong> account(s)
+          </span>
+          {totalPages > 1 && (
+            <span className="tabular-nums">
+              Page {currentPage} of {totalPages}
+            </span>
+          )}
         </div>
       </Card>
 
       {/* Directory Table */}
-      <Card className="bg-white border border-gray-200 rounded-[8px] shadow-xs overflow-hidden">
+      <Card noPadding className="bg-white border border-gray-200 rounded-[8px] overflow-visible">
         {isLoading ? (
           <div className="py-16 text-center text-xs text-gray-500 flex items-center justify-center gap-2">
-            <RefreshCw className="w-4 h-4 animate-spin text-[#ED1C24]" />
+            <RefreshCw className="w-4 h-4 animate-spin text-[#ed1c24]" aria-hidden="true" />
             <span>Loading registered accounts...</span>
           </div>
+        ) : loadError ? (
+          <div className="p-10 text-center space-y-3">
+            <AlertTriangle className="w-7 h-7 text-[#c1121f] mx-auto" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-gray-900">Unable to load Employees Directory</p>
+              <p className="text-xs text-[#c1121f]">{loadError}</p>
+            </div>
+            <Button type="button" variant="secondary" size="sm" onClick={loadData}>
+              Retry
+            </Button>
+          </div>
         ) : paginatedEmployees.length === 0 ? (
-          <div className="p-12 text-center text-gray-400">
-            <Users className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-            <p className="text-sm font-semibold text-gray-700">No accounts found</p>
-            <p className="text-xs text-gray-400 mt-1">Try adjusting your search criteria or filters.</p>
+          <div className="p-12 text-center space-y-2.5">
+            <Users className="w-8 h-8 text-gray-300 mx-auto" aria-hidden="true" />
+            <p className="text-sm font-semibold text-gray-800">No accounts found</p>
+            <p className="text-xs text-gray-500">
+              {hasActiveFilters
+                ? 'Try adjusting your search criteria or filters.'
+                : 'No employee accounts have been registered yet.'}
+            </p>
+            {hasActiveFilters && (
+              <Button type="button" variant="secondary" size="sm" onClick={handleClearFilters}>
+                Clear Filters
+              </Button>
+            )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[#F8FAFC] text-gray-500 uppercase tracking-wider text-[10px] border-b border-gray-200">
-                <tr>
-                  <th className="py-3 px-4">Account Holder</th>
-                  <th className="py-3 px-4">Role</th>
-                  <th className="py-3 px-4">Department & Company</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Date Created</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {paginatedEmployees.map((user) => {
-                  const isSelf = user.id === profile?.id;
-                  const isTargetSuperAdmin = user.role === 'super_admin';
-                  const isTargetAdmin = user.role === 'admin';
+          <>
+            {/* Desktop & Tablet Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="bg-[#f9fafb] text-gray-500 uppercase tracking-wider text-[10px] font-semibold border-b border-gray-200">
+                  <tr>
+                    <th className="py-3 px-4 whitespace-nowrap">Employee ID</th>
+                    <th className="py-3 px-4">Name</th>
+                    <th className="py-3 px-4">Role</th>
+                    <th className="py-3 px-4">Department &amp; Company</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 whitespace-nowrap">Date Created</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {paginatedEmployees.map((user) => {
+                    const isSelf = user.id === profile?.id;
+                    const empId = user.employeeId || user.employee_id;
+                    const initials = getInitials(user.name, user.email);
 
-                  // RBAC permission guards:
-                  // Super Admin can modify all.
-                  // Admin can modify IT Support and End-User, but CANNOT modify Super Admin or other Admins.
-                  const canEdit = isSuperAdmin || (isAdmin && !isTargetSuperAdmin && !isTargetAdmin);
-                  const canDeactivate = isSuperAdmin || (isAdmin && !isTargetSuperAdmin && !isTargetAdmin);
-                  const canResetPassword = isSuperAdmin || (isAdmin && !isTargetSuperAdmin && !isTargetAdmin);
-                  const canDelete = (isSuperAdmin || (isAdmin && !isTargetSuperAdmin && !isTargetAdmin)) && !isSelf;
-
-                  return (
-                    <tr key={user.id} className="hover:bg-[#FEF2F2]/40 transition-colors">
-                      <td className="py-3.5 px-4">
-                        <div className="font-semibold text-gray-900 flex items-center gap-1.5 flex-wrap">
-                          <span>{user.name}</span>
-                          {(user.employeeId || user.employee_id) && (
-                            <span className="font-mono text-[10px] text-gray-700 bg-gray-100 border border-gray-200 px-1.5 py-0.5 rounded font-semibold">
-                              {user.employeeId || user.employee_id}
+                    return (
+                      <tr
+                        key={user.id}
+                        tabIndex={0}
+                        onClick={() => handleOpenEmployeeDrawer(user)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            handleOpenEmployeeDrawer(user);
+                          }
+                        }}
+                        className="hover:bg-gray-50/80 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ed1c24] focus:bg-red-50/40"
+                      >
+                        {/* 1. Employee ID */}
+                        <td className="py-3 px-4 align-middle whitespace-nowrap">
+                          {empId ? (
+                            <span className="font-mono text-[11px] font-semibold text-gray-800 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded-[4px]">
+                              {empId}
                             </span>
-                          )}
-                          {isSelf && (
-                            <span className="px-1.5 py-0.2 text-[10px] rounded bg-gray-100 text-gray-600 font-medium">
-                              You
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-gray-500 text-[11px]">{user.email}</div>
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] border ${getRoleBadgeStyle(user.role)}`}>
-                          {user.roleName || user.role}
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-gray-700">
-                        <div className="font-medium text-gray-900">{user.department || 'General'}</div>
-                        <div className="text-[11px] text-gray-400">{user.company || 'Linaheim'}</div>
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                            user.isActive
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-gray-100 text-gray-500 border-gray-200'
-                          }`}
-                        >
-                          {user.isActive ? 'Active' : 'Deactivated'}
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-gray-500 text-[11px] whitespace-nowrap">
-                        {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}
-                      </td>
-
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {/* View Account Details */}
-                          <button
-                            type="button"
-                            onClick={() => handleOpenDetails(user)}
-                            className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors"
-                            title="View Account Details & Ticket History"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* Edit Account Info */}
-                          {canEdit && (
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEdit(user)}
-                              className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:text-[#C1121F] hover:bg-[#FEF2F2] transition-colors"
-                              title="Edit Account Information"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          {/* Initiate Password Reset */}
-                          {canResetPassword && (
-                            <button
-                              type="button"
-                              onClick={() => setResetCandidate(user)}
-                              className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:text-[#ED1C24] hover:bg-[#FEF2F2] transition-colors"
-                              title="Dispatch Password Reset Link"
-                            >
-                              <KeyRound className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          {/* Toggle Active / Deactivated */}
-                          {canDeactivate && !isSelf ? (
-                            <button
-                              type="button"
-                              disabled={pendingActionId === user.id}
-                              onClick={() => handleToggleActive(user)}
-                              className={`p-1.5 rounded-lg border text-xs font-medium transition-colors ${
-                                user.isActive
-                                  ? 'border-amber-200 text-amber-700 hover:bg-amber-50'
-                                  : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
-                              }`}
-                              title={user.isActive ? 'Deactivate account' : 'Reactivate account'}
-                            >
-                              {user.isActive ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
-                            </button>
-                          ) : isSelf ? (
-                            <span className="text-[10px] text-gray-400 italic px-1">Active</span>
                           ) : (
-                            <span className="text-[10px] text-gray-400 italic px-1">Protected</span>
+                            <span className="text-gray-400 font-mono text-[11px]">—</span>
                           )}
+                        </td>
 
-                          {/* Permanent Delete (Super Admin only) */}
-                          {canDelete && (
-                            <button
-                              type="button"
-                              onClick={() => setDeleteCandidate(user)}
-                              className="p-1.5 rounded-lg border border-gray-200 text-gray-500 hover:text-[#C1121F] hover:bg-[#FEF2F2] transition-colors"
-                              title="Permanently delete account"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
+                        {/* 2. Name & Email */}
+                        <td className="py-3 px-4 align-middle">
+                          <div className="flex items-center gap-3 min-w-0">
+                            {user.avatarUrl || user.avatar_url ? (
+                              <img
+                                src={user.avatarUrl || user.avatar_url}
+                                alt={user.name}
+                                className="w-8 h-8 rounded-full object-cover border border-gray-200 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-red-50 text-[#ed1c24] font-semibold text-xs flex items-center justify-center border border-red-200 shrink-0">
+                                {initials}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-semibold text-gray-900 truncate">
+                                  {user.name}
+                                </span>
+                                {isSelf && (
+                                  <span className="px-1.5 py-0.5 text-[10px] rounded bg-gray-100 text-gray-600 font-medium">
+                                    You
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] font-mono text-gray-500 truncate">
+                                {user.email}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* 2. Role */}
+                        <td className="py-3 px-4 align-middle whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-[4px] text-[11px] border ${getRoleBadgeStyle(
+                              user.role
+                            )}`}
+                          >
+                            {user.roleName || user.role}
+                          </span>
+                        </td>
+
+                        {/* 3. Department & Company */}
+                        <td className="py-3 px-4 align-middle">
+                          <div className="font-medium text-gray-900">
+                            {user.department || 'General'}
+                          </div>
+                          <div className="text-[11px] text-gray-500">
+                            {user.company || 'Linaheim'}
+                          </div>
+                        </td>
+
+                        {/* 4. Account Status */}
+                        <td className="py-3 px-4 align-middle whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-[4px] text-[11px] font-semibold border ${
+                              user.isActive
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-gray-100 text-gray-600 border-gray-200'
+                            }`}
+                          >
+                            {user.isActive ? 'Active' : 'Inactive'}
+                          </span>
+                        </td>
+
+                        {/* 5. Date Created */}
+                        <td className="py-3 px-4 align-middle text-gray-600 text-[11px] whitespace-nowrap tabular-nums">
+                          {formatCreatedDate(user.createdAt)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Compact Cards (<768px) */}
+            <div className="md:hidden divide-y divide-gray-100">
+              {paginatedEmployees.map((user) => {
+                const empId = user.employeeId || user.employee_id;
+                const initials = getInitials(user.name, user.email);
+
+                return (
+                  <div
+                    key={user.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleOpenEmployeeDrawer(user)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleOpenEmployeeDrawer(user);
+                      }
+                    }}
+                    className="p-4 space-y-3 hover:bg-gray-50/80 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ed1c24]"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-red-50 text-[#ed1c24] font-semibold text-xs flex items-center justify-center border border-red-200 shrink-0">
+                          {initials}
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-gray-900 truncate">
+                            {user.name}
+                          </div>
+                          <div className="text-[11px] font-mono text-gray-500 truncate">
+                            {empId ? `${empId} • ` : ''}
+                            {user.email}
+                          </div>
+                        </div>
+                      </div>
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-[4px] text-[10px] font-semibold border shrink-0 ${
+                          user.isActive
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-gray-100 text-gray-600 border-gray-200'
+                        }`}
+                      >
+                        {user.isActive ? 'Active' : 'Inactive'}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-[4px] text-[11px] border ${getRoleBadgeStyle(
+                          user.role
+                        )}`}
+                      >
+                        {user.roleName || user.role}
+                      </span>
+                      <span className="text-[11px] text-gray-500">
+                        {user.department || 'General'} • {user.company || 'Linaheim'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] text-gray-500 pt-2 border-t border-gray-100">
+                      <span className="tabular-nums">Created {formatCreatedDate(user.createdAt)}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
         )}
 
         {/* Pagination Bar */}
         {totalItems > 0 && (
-          <div className="p-3.5 border-t border-gray-200 bg-[#F8FAFC] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-500">
-            <div>
+          <div className="p-3.5 border-t border-gray-200 bg-[#f9fafb] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-gray-500">
+            <div className="tabular-nums">
               Showing <span className="font-semibold text-gray-900">{startIndex + 1}</span> to{' '}
               <span className="font-semibold text-gray-900">{Math.min(startIndex + pageSize, totalItems)}</span> of{' '}
               <span className="font-semibold text-gray-900">{totalItems}</span> registered accounts
@@ -643,10 +743,10 @@ export default function AdminEmployeesManagement() {
                 className="px-2.5 py-1"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
-                <span className="ml-1">Prev</span>
+                <span className="ml-1">Previous</span>
               </Button>
 
-              <div className="px-2 text-xs font-semibold text-gray-700">
+              <div className="px-2 text-xs font-semibold text-gray-700 tabular-nums">
                 Page {currentPage} of {totalPages}
               </div>
 
@@ -665,209 +765,22 @@ export default function AdminEmployeesManagement() {
         )}
       </Card>
 
-      {/* Account Details & History Modal */}
-      {selectedAccount && (
-        <Modal
-          isOpen={true}
-          onClose={() => setSelectedAccount(null)}
-          title="Account Details & History"
-        >
-          <div className="space-y-4 text-xs">
-            {/* Header summary */}
-            <div className="p-4 bg-gray-50 rounded-[8px] border border-gray-200 flex items-start justify-between">
-              <div>
-                <h3 className="font-bold text-sm text-gray-900">{selectedAccount.name}</h3>
-                <p className="text-gray-500 text-xs">{selectedAccount.email}</p>
-                <div className="flex items-center gap-2 mt-2">
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] border ${getRoleBadgeStyle(selectedAccount.role)}`}>
-                    {selectedAccount.roleName || selectedAccount.role}
-                  </span>
-                  <span className="text-gray-400">•</span>
-                  <span className="text-gray-600">{selectedAccount.department}</span>
-                  <span className="text-gray-400">•</span>
-                  <span className="text-gray-600">{selectedAccount.company}</span>
-                </div>
-              </div>
-
-              <span
-                className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
-                  selectedAccount.isActive
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : 'bg-gray-100 text-gray-500 border-gray-200'
-                }`}
-              >
-                {selectedAccount.isActive ? 'Active' : 'Deactivated'}
-              </span>
-            </div>
-
-            {/* Profile Attributes */}
-            <div className="grid grid-cols-2 gap-3 p-3 bg-white border border-gray-200 rounded-[8px] text-xs">
-              <div>
-                <span className="text-gray-400 block text-[11px]">First Name</span>
-                <span className="font-semibold text-gray-800">{selectedAccount.firstName || 'N/A'}</span>
-              </div>
-              <div>
-                <span className="text-gray-400 block text-[11px]">Surname</span>
-                <span className="font-semibold text-gray-800">{selectedAccount.lastName || 'N/A'}</span>
-              </div>
-              <div>
-                <span className="text-gray-400 block text-[11px]">Employee ID</span>
-                <span className="font-mono text-xs font-bold text-gray-900 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded inline-block mt-0.5">
-                  {selectedAccount.employeeId || selectedAccount.employee_id || 'N/A'}
-                </span>
-              </div>
-              <div>
-                <span className="text-gray-400 block text-[11px]">Account Created</span>
-                <span className="text-gray-700">
-                  {selectedAccount.createdAt ? new Date(selectedAccount.createdAt).toLocaleString() : 'N/A'}
-                </span>
-              </div>
-            </div>
-
-            {/* PART 1 — Temporary Password Section (Visible to authorized Admin / Super Admin) */}
-            <div className="p-3.5 bg-gray-50 border border-gray-200 rounded-[8px] space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-gray-900 flex items-center gap-1.5 text-xs">
-                  <KeyRound className="w-3.5 h-3.5 text-[#ED1C24]" />
-                  <span>Temporary Password</span>
-                </span>
-
-                <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
-                    selectedAccount.mustChangePassword
-                      ? 'bg-amber-50 text-amber-800 border-amber-200'
-                      : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                  }`}
-                >
-                  {selectedAccount.mustChangePassword ? 'Password Change Required' : 'Password Updated'}
-                </span>
-              </div>
-
-              {selectedAccount.mustChangePassword ? (
-                <div className="space-y-2">
-                  <p className="text-[11px] text-gray-600 leading-relaxed">
-                    This employee has not yet changed their temporary password.
-                  </p>
-
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-gray-200/60">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold px-2.5 py-1 rounded bg-white border border-gray-300 text-gray-900 select-all tracking-wider">
-                        {retrievedTempPassword
-                          ? (showTempPassword ? retrievedTempPassword : '••••••••')
-                          : '••••••••'}
-                      </span>
-
-                      {!retrievedTempPassword ? (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          disabled={isLoadingTempPassword}
-                          onClick={handleFetchTemporaryPassword}
-                          icon={Eye}
-                          className="text-[11px] px-2 py-1"
-                        >
-                          {isLoadingTempPassword ? 'Retrieving...' : 'Reveal Password'}
-                        </Button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setShowTempPassword((prev) => !prev)}
-                          className="p-1.5 rounded-lg border border-gray-200 text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors cursor-pointer"
-                          title={showTempPassword ? 'Hide password' : 'Show password'}
-                          aria-label={showTempPassword ? 'Hide password' : 'Show password'}
-                        >
-                          {showTempPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
-                      )}
-                    </div>
-
-                    {retrievedTempPassword && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={handleCopyTemporaryPassword}
-                        icon={copiedTempPassword ? Check : Copy}
-                        className={`text-[11px] px-2.5 py-1 ${copiedTempPassword ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : ''}`}
-                      >
-                        {copiedTempPassword ? 'Copied' : 'Copy'}
-                      </Button>
-                    )}
-                  </div>
-
-                  {tempPasswordError && (
-                    <div className="text-[11px] text-[#C1121F] bg-red-50 p-2 rounded border border-red-100">
-                      {tempPasswordError}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="text-[11px] text-gray-500">
-                  The employee has already updated their temporary password. Temporary password details are securely cleared.
-                </div>
-              )}
-            </div>
-
-            {/* Associated Ticket History */}
-            <div className="space-y-2 pt-2 border-t border-gray-100">
-              <h4 className="font-bold text-gray-900 flex items-center justify-between">
-                <span>Account-Related Ticket History</span>
-                <span className="text-gray-400 text-[11px] font-normal">Recent activity</span>
-              </h4>
-
-              {isLoadingTickets ? (
-                <div className="py-4 text-center text-gray-400">Loading ticket records...</div>
-              ) : accountTickets.length === 0 ? (
-                <div className="p-4 text-center text-gray-400 bg-gray-50 rounded-lg">
-                  No ticket records associated with this account.
-                </div>
-              ) : (
-                <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                  {accountTickets.map((t) => (
-                    <div
-                      key={t.id}
-                      className="p-2.5 rounded-lg border border-gray-200 flex items-center justify-between hover:bg-gray-50"
-                    >
-                      <div className="min-w-0 pr-2">
-                        <span className="font-mono font-semibold text-gray-900">{t.ticket_number}</span>
-                        <p className="text-[11px] text-gray-600 truncate">{t.subject}</p>
-                      </div>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-semibold border bg-gray-50 text-gray-700 border-gray-200 shrink-0">
-                        {t.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between pt-2 border-t border-gray-100">
-              <div>
-                {(isSuperAdmin || (isAdmin && selectedAccount.role !== 'super_admin')) &&
-                  selectedAccount.id !== profile?.id && (
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      icon={Trash2}
-                      onClick={() => {
-                        const target = selectedAccount;
-                        setSelectedAccount(null);
-                        setDeleteCandidate(target);
-                      }}
-                      className="bg-[#ED1C24] hover:bg-[#C1121F] text-white"
-                    >
-                      Delete Account
-                    </Button>
-                  )}
-              </div>
-              <Button variant="secondary" size="sm" onClick={() => setSelectedAccount(null)}>
-                Close
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
+      {/* Right-Side Employee Details Drawer */}
+      <EmployeeDetailDrawer
+        isOpen={Boolean(selectedEmployeeId)}
+        employeeId={selectedEmployeeId}
+        initialEmployee={selectedEmployeeSummary}
+        refreshTrigger={drawerRefreshKey}
+        onClose={() => {
+          setSelectedEmployeeId(null);
+          setSelectedEmployeeSummary(null);
+        }}
+        onEdit={(emp) => handleOpenEdit(emp)}
+        onResetPassword={(emp) => setResetCandidate(emp)}
+        onToggleActive={(emp) => handleToggleActive(emp)}
+        onDelete={(emp) => setDeleteCandidate(emp)}
+        pendingActionId={pendingActionId}
+      />
 
       {/* Edit Account Modal */}
       {editCandidate && (
