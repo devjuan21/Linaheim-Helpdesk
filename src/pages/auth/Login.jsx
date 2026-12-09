@@ -9,10 +9,12 @@ import {
 } from 'lucide-react';
 import LinaheimLogo from '../../components/ui/LinaheimLogo';
 import { useAuth } from '../../context/useAuth';
+import { useToast } from '../../context/useToast';
 import { getRoleHomePath } from '../../context/AuthContext';
 
 export default function Login() {
   const { login, isAuthenticated, role, profile } = useAuth();
+  const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -83,7 +85,16 @@ export default function Login() {
             detail: result.rawMessage || result.error,
           });
         }
-        setErrorMessage(result.error || 'Failed to sign in. Please try again.');
+        const errMsg = result.error || 'Failed to sign in. Please try again.';
+        if (
+          result.errorCode === 'invalid_credentials' ||
+          errMsg === 'Invalid email or password. Please verify your credentials.'
+        ) {
+          setErrorMessage('');
+          showToast(errMsg, 'error', 5000);
+          return;
+        }
+        setErrorMessage(errMsg);
         return;
       }
 
