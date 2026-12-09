@@ -278,16 +278,16 @@ export default function AdminTicketManagement() {
       )}
 
       {/* Filter & Search Bar */}
-      <Card className="p-4 space-y-3">
-        <div className="flex flex-col md:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      <Card noPadding className="p-3.5 border border-gray-200 rounded-[8px]">
+        <div className="flex flex-col md:flex-row gap-2.5">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder="Search by ticket #, subject, or requester..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 border border-gray-300 rounded-lg text-xs focus:outline-none focus:border-[#ed1c24]"
+              className="w-full h-9 pl-9 pr-3 border border-gray-200 rounded-[6px] text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-[#ed1c24]"
             />
           </div>
 
@@ -295,7 +295,7 @@ export default function AdminTicketManagement() {
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
-              className="px-2.5 py-2 border border-gray-300 rounded-lg text-xs bg-white text-gray-700 focus:outline-none focus:border-[#ed1c24]"
+              className="h-9 px-2.5 border border-gray-200 rounded-[6px] text-xs font-medium bg-white text-gray-700 focus:outline-none focus:border-[#ed1c24] cursor-pointer"
             >
               <option value="All">All Statuses</option>
               {TICKET_STATUSES.map((s) => (
@@ -306,7 +306,7 @@ export default function AdminTicketManagement() {
             <select
               value={selectedPriority}
               onChange={(e) => setSelectedPriority(e.target.value)}
-              className="px-2.5 py-2 border border-gray-300 rounded-lg text-xs bg-white text-gray-700 focus:outline-none focus:border-[#ed1c24]"
+              className="h-9 px-2.5 border border-gray-200 rounded-[6px] text-xs font-medium bg-white text-gray-700 focus:outline-none focus:border-[#ed1c24] cursor-pointer"
             >
               <option value="All">All Priorities</option>
               {TICKET_PRIORITIES.map((p) => (
@@ -317,7 +317,7 @@ export default function AdminTicketManagement() {
             <select
               value={selectedAssignee}
               onChange={(e) => setSelectedAssignee(e.target.value)}
-              className="px-2.5 py-2 border border-gray-300 rounded-lg text-xs bg-white text-gray-700 focus:outline-none focus:border-[#ed1c24]"
+              className="h-9 px-2.5 border border-gray-200 rounded-[6px] text-xs font-medium bg-white text-gray-700 focus:outline-none focus:border-[#ed1c24] cursor-pointer"
             >
               <option value="All">All Assignments</option>
               <option value="unassigned">Unassigned Only</option>
@@ -332,7 +332,7 @@ export default function AdminTicketManagement() {
               <button
                 type="button"
                 onClick={handleClearFilters}
-                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors"
+                className="h-9 inline-flex items-center gap-1 px-2.5 rounded-[6px] text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
                 Clear
@@ -340,16 +340,16 @@ export default function AdminTicketManagement() {
             )}
 
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-gray-100 text-gray-700 tabular-nums">
+              <span className="h-9 inline-flex items-center text-xs font-semibold px-2.5 rounded-[6px] bg-gray-100 text-gray-700 tabular-nums">
                 <AnimatedNumber value={processedTickets.length} triggerKey={selectedStatus} /> {processedTickets.length === 1 ? 'Ticket' : 'Tickets'}
               </span>
               {(role === 'super_admin' || role === 'admin') && (
                 <Button
-                  variant="secondary"
+                  variant="dangerOutline"
                   size="sm"
                   icon={RotateCcw}
                   onClick={handleOpenResetModal}
-                  className="text-red-700 border-red-200 hover:bg-red-50 text-xs"
+                  className="h-9 text-xs whitespace-nowrap"
                 >
                   Reset Tickets
                 </Button>

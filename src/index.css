@@ -82,10 +82,9 @@ input[type="radio"]:focus-visible {
   outline-offset: 2px !important;
 }
 
-/* Universal tactile on-clicked animation for all buttons and interactive elements */
-button:not(:disabled):active,
-[role="button"]:not([aria-disabled="true"]):active {
-  transform: scale(0.96) translateY(1px);
+/* Universal tactile on-clicked animation for native buttons (excluding full-row clickable elements) */
+button:not(:disabled):active {
+  transform: scale(0.98) translateY(0.5px);
 }
 
 button,
@@ -94,6 +93,16 @@ button,
               background-color 0.15s ease,
               border-color 0.15s ease,
               box-shadow 0.15s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  [role="button"] {
+    transition: none;
+  }
+  button:not(:disabled):active {
+    transform: none;
+  }
 }
 
 /* Floating Toast Bottom Progress Bar Keyframes */

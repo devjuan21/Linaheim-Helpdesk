@@ -666,9 +666,9 @@ export default function EmployeeDetailDrawer({
               </section>
             </div>
           ) : (
-            <div className="p-4 sm:p-6 space-y-5">
+            <div className="p-4 sm:p-5 space-y-4">
               {/* Authorized Account Actions */}
-              <section className="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
+              <section className="bg-white border border-gray-200 rounded-[8px] p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
                     Account Actions
@@ -682,15 +682,16 @@ export default function EmployeeDetailDrawer({
                 </div>
 
                 {canManageTarget ? (
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {canEdit && (
                       <Button
                         type="button"
                         variant="secondary"
-                        size="sm"
+                        size="xs"
                         icon={Edit2}
                         disabled={isActionBusy}
                         onClick={() => onEdit(actionPayload)}
+                        className="whitespace-nowrap"
                       >
                         Edit Employee
                       </Button>
@@ -700,10 +701,11 @@ export default function EmployeeDetailDrawer({
                       <Button
                         type="button"
                         variant="secondary"
-                        size="sm"
+                        size="xs"
                         icon={KeyRound}
                         disabled={isActionBusy}
                         onClick={() => onResetPassword(actionPayload)}
+                        className="whitespace-nowrap"
                       >
                         Reset Password
                       </Button>
@@ -713,15 +715,15 @@ export default function EmployeeDetailDrawer({
                       <Button
                         type="button"
                         variant="secondary"
-                        size="sm"
+                        size="xs"
                         icon={isActive ? UserX : UserCheck}
                         disabled={isActionBusy}
                         onClick={() => onToggleActive(actionPayload)}
-                        className={
+                        className={`whitespace-nowrap ${
                           isActive
                             ? 'text-amber-700 border-amber-200 hover:bg-amber-50'
                             : 'text-emerald-700 border-emerald-200 hover:bg-emerald-50'
-                        }
+                        }`}
                       >
                         {isActionBusy
                           ? 'Updating...'
@@ -734,12 +736,12 @@ export default function EmployeeDetailDrawer({
                     {canDelete && (
                       <Button
                         type="button"
-                        variant="secondary"
-                        size="sm"
+                        variant="dangerOutline"
+                        size="xs"
                         icon={Trash2}
                         disabled={isActionBusy}
                         onClick={() => onDelete(actionPayload)}
-                        className="text-[#c1121f] border-red-200 hover:bg-red-50"
+                        className="whitespace-nowrap"
                       >
                         Delete Account
                       </Button>

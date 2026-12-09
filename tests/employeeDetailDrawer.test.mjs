@@ -151,4 +151,10 @@ test('EmployeeDetailDrawer integrates Activity Logs tab and clickable TicketDeta
   assert.match(src, /<TicketDetailDrawer/);
   assert.match(src, /setSelectedTicketId\(t\.id\)/);
   assert.match(src, /No tickets created yet/);
+  assert.match(src, /size="xs"/);
+  assert.match(src, /variant="dangerOutline"/);
+
+  const btnSrc = readFile('src/components/ui/Button.jsx');
+  assert.match(btnSrc, /xs:\s*'[^']*min-h-\[28px\]/);
+  assert.match(btnSrc, /dangerOutline:/);
 });
