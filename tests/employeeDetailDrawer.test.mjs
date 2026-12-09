@@ -155,6 +155,6 @@ test('EmployeeDetailDrawer integrates Activity Logs tab and clickable TicketDeta
   assert.match(src, /variant="dangerOutline"/);
 
   const btnSrc = readFile('src/components/ui/Button.jsx');
-  assert.match(btnSrc, /xs:\s*'[^']*min-h-\[28px\]/);
+  assert.match(btnSrc, /xs:\s*'[^']*min-h-\[26px\]/);
   assert.match(btnSrc, /dangerOutline:/);
 });

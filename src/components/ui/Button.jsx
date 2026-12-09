@@ -15,8 +15,8 @@ export default function Button({
   const baseStyles = 'inline-flex items-center justify-center font-semibold rounded-[6px] transition-colors duration-150 ease-out cursor-pointer active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none select-none';
 
   const sizeStyles = {
-    xs: 'px-2.5 py-1 text-[12px] gap-1.5 min-h-[28px] leading-tight',
-    compact: 'px-2.5 py-1 text-[12px] gap-1.5 min-h-[28px] leading-tight',
+    xs: 'px-2 py-1 text-[11px] font-medium gap-1 min-h-[26px] leading-tight',
+    compact: 'px-2 py-1 text-[11px] font-medium gap-1 min-h-[26px] leading-tight',
     sm: 'px-3 py-1.5 text-[13px] gap-1.5 min-h-[34px]',
     md: 'px-4 py-2 text-[14px] gap-2 min-h-[38px]',
     lg: 'px-5 py-2.5 text-[14px] gap-2 min-h-[42px]',
@@ -49,7 +49,9 @@ export default function Button({
         <Icon
           aria-hidden="true"
           className={
-            size === 'xs' || size === 'compact' || size === 'sm'
+            size === 'xs' || size === 'compact'
+              ? 'w-3 h-3 shrink-0'
+              : size === 'sm'
               ? 'w-3.5 h-3.5 shrink-0'
               : size === 'lg'
               ? 'w-5 h-5 shrink-0'
