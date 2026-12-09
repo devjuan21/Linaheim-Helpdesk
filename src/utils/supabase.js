@@ -1,15 +1,25 @@
 import { createClient } from '@supabase/supabase-js';
 
-const getEnvVar = (key) => {
-  if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env[key]) {
-    const val = String(import.meta.env[key]).trim();
-    if (val) return val;
-  }
-  if (typeof process !== 'undefined' && process.env && process.env[key]) {
-    const val = String(process.env[key]).trim();
-    if (val) return val;
-  }
-  return undefined;
+const cleanEnv = (value) => {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : undefined;
+};
+
+const readStaticEnv = () => {
+  const url =
+    cleanEnv(typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SUPABASE_URL : undefined) ||
+    cleanEnv(typeof process !== 'undefined' ? process.env?.VITE_SUPABASE_URL : undefined);
+
+  const publishableKey =
+    cleanEnv(typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY : undefined) ||
+    cleanEnv(typeof process !== 'undefined' ? process.env?.VITE_SUPABASE_PUBLISHABLE_KEY : undefined);
+
+  const anonKey =
+    cleanEnv(typeof import.meta !== 'undefined' ? import.meta.env?.VITE_SUPABASE_ANON_KEY : undefined) ||
+    cleanEnv(typeof process !== 'undefined' ? process.env?.VITE_SUPABASE_ANON_KEY : undefined);
+
+  return { url, key: publishableKey || anonKey };
 };
 
 const normalizeSupabaseUrl = (raw) => {
@@ -27,9 +37,9 @@ const normalizeSupabaseUrl = (raw) => {
   }
 };
 
-const rawSupabaseUrl = normalizeSupabaseUrl(getEnvVar('VITE_SUPABASE_URL'));
-const rawSupabaseKey =
-  getEnvVar('VITE_SUPABASE_PUBLISHABLE_KEY') || getEnvVar('VITE_SUPABASE_ANON_KEY');
+const staticEnv = readStaticEnv();
+const rawSupabaseUrl = normalizeSupabaseUrl(staticEnv.url);
+const rawSupabaseKey = staticEnv.key;
 
 export const isSupabaseConfigured = Boolean(
   rawSupabaseUrl &&
