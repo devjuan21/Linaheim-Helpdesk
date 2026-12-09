@@ -19,12 +19,17 @@ import {
   RefreshCw,
   Ticket,
   Lock,
+  History,
+  ChevronRight,
 } from 'lucide-react';
 import Button from '../ui/Button';
 import StatusBadge from '../ui/StatusBadge';
 import PriorityBadge from '../ui/PriorityBadge';
+import AnimatedNumber from '../ui/AnimatedNumber';
+import TicketDetailDrawer from '../tickets/TicketDetailDrawer';
 import { useAuth } from '../../context/useAuth';
 import { supabase } from '../../utils/supabase';
+import { fetchUserCreatedTicketActivityLogs } from '../../services/admin/adminService';
 import {
   subscribeToProfileChanges,
   subscribeToTicketChanges,
@@ -84,6 +89,21 @@ function formatDate(isoString) {
   }
 }
 
+function formatDateTime(isoString) {
+  if (!isoString) return 'Not available';
+  try {
+    return new Date(isoString).toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  } catch {
+    return String(isoString);
+  }
+}
+
 function DrawerSkeleton() {
   return (
     <div className="p-5 sm:p-6 space-y-5 animate-pulse" aria-busy="true" aria-label="Loading employee details">
@@ -128,10 +148,18 @@ export default function EmployeeDetailDrawer({
 
   const [employee, setEmployee] = useState(null);
   const [recentTickets, setRecentTickets] = useState([]);
+  const [activeTab, setActiveTab] = useState('details'); // 'details' | 'activity'
+  const [selectedTicketId, setSelectedTicketId] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingTickets, setIsLoadingTickets] = useState(false);
+  const [ticketsError, setTicketsError] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [isUnauthorized, setIsUnauthorized] = useState(false);
+
+  const selectedTicketIdRef = useRef(null);
+  useEffect(() => {
+    selectedTicketIdRef.current = selectedTicketId;
+  }, [selectedTicketId]);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -143,7 +171,7 @@ export default function EmployeeDetailDrawer({
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && onCloseRef.current) {
+      if (e.key === 'Escape' && !selectedTicketIdRef.current && onCloseRef.current) {
         onCloseRef.current();
       }
     };
@@ -170,9 +198,12 @@ export default function EmployeeDetailDrawer({
     if (!silent) {
       setIsLoading(true);
       setLoadError(null);
+      setTicketsError(null);
       setIsUnauthorized(false);
       setEmployee(null);
       setRecentTickets([]);
+      setSelectedTicketId(null);
+      setActiveTab('details');
     }
 
     try {
@@ -248,18 +279,28 @@ export default function EmployeeDetailDrawer({
 
       setEmployee(data);
 
-      // Load recent ticket activity for this employee
-      setIsLoadingTickets(true);
+      // Load ticket activity logs strictly for tickets created by this user
+      if (!silent) setIsLoadingTickets(true);
       try {
-        const { data: ticketRows } = await supabase
-          .from('tickets')
-          .select('id, ticket_number, subject, status, priority, created_at')
-          .or(`requester_id.eq.${employeeId},assigned_to.eq.${employeeId}`)
-          .order('created_at', { ascending: false })
-          .limit(6);
-        setRecentTickets(ticketRows || []);
-      } catch {
-        setRecentTickets([]);
+        const { data: ticketRows, error: ticketLogsErr } = await fetchUserCreatedTicketActivityLogs({
+          userId: employeeId,
+          callerRole: viewerRole,
+          callerCompanyId: viewerProfile?.company_id ?? null,
+        });
+        if (ticketLogsErr) {
+          if (!silent) {
+            setTicketsError(ticketLogsErr.message || 'Unable to load ticket activity logs.');
+            setRecentTickets([]);
+          }
+        } else {
+          setRecentTickets(ticketRows || []);
+          setTicketsError(null);
+        }
+      } catch (ticketErr) {
+        if (!silent) {
+          setTicketsError(ticketErr?.message || 'Unable to load ticket activity logs.');
+          setRecentTickets([]);
+        }
       } finally {
         if (!silent) setIsLoadingTickets(false);
       }
@@ -270,7 +311,7 @@ export default function EmployeeDetailDrawer({
     } finally {
       if (!silent) setIsLoading(false);
     }
-  }, [isOpen, employeeId, isAdmin, isSuperAdmin, viewerProfile?.company_id]);
+  }, [isOpen, employeeId, viewerRole, isAdmin, isSuperAdmin, viewerProfile?.company_id]);
 
   useEffect(() => {
     loadEmployeeDetails();
@@ -356,6 +397,7 @@ export default function EmployeeDetailDrawer({
     : null;
 
   return (
+    <>
     <div className="fixed inset-0 z-50 overflow-hidden flex justify-end">
       {/* Backdrop */}
       <div
@@ -452,6 +494,41 @@ export default function EmployeeDetailDrawer({
           </button>
         </header>
 
+        {/* Tab Bar: Details vs Activity Logs */}
+        {!isLoading && !loadError && employee && (
+          <nav
+            aria-label="Employee detail sections"
+            className="px-4 sm:px-6 border-b border-gray-200 bg-white flex items-center gap-6 shrink-0"
+          >
+            <button
+              type="button"
+              onClick={() => setActiveTab('details')}
+              className={`py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+                activeTab === 'details'
+                  ? 'border-[#ed1c24] text-[#ed1c24]'
+                  : 'border-transparent text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              Details
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('activity')}
+              className={`py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                activeTab === 'activity'
+                  ? 'border-[#ed1c24] text-[#ed1c24]'
+                  : 'border-transparent text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              <History className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Activity Logs</span>
+              <span className="px-1.5 py-0.5 rounded-[4px] text-[10px] font-bold bg-gray-100 text-gray-700 tabular-nums">
+                <AnimatedNumber value={recentTickets.length} triggerKey={activeTab} />
+              </span>
+            </button>
+          </nav>
+        )}
+
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto min-h-0 bg-[#f9fafb]">
           {isLoading ? (
@@ -492,6 +569,100 @@ export default function EmployeeDetailDrawer({
                   Close Panel
                 </Button>
               </div>
+            </div>
+          ) : activeTab === 'activity' ? (
+            <div className="p-4 sm:p-6 space-y-4">
+              <section className="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2 border-b border-gray-100 pb-2.5">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
+                      <Ticket className="w-3.5 h-3.5 text-gray-400" aria-hidden="true" />
+                      Ticket Activity Logs
+                    </h3>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      Tickets created by {fullName}, ordered by latest activity.
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-semibold text-gray-600 bg-gray-100 px-2 py-0.5 rounded-[4px] tabular-nums shrink-0">
+                    {recentTickets.length} {recentTickets.length === 1 ? 'ticket' : 'tickets'}
+                  </span>
+                </div>
+
+                {isLoadingTickets ? (
+                  <div className="space-y-2.5 py-2 animate-pulse" aria-busy="true">
+                    <div className="h-16 rounded-md bg-gray-100" />
+                    <div className="h-16 rounded-md bg-gray-100" />
+                    <div className="h-16 rounded-md bg-gray-100" />
+                  </div>
+                ) : ticketsError ? (
+                  <div className="p-4 rounded-md bg-red-50 border border-red-200 text-xs text-[#c1121f] flex items-center justify-between gap-3">
+                    <span>{ticketsError}</span>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      icon={RefreshCw}
+                      onClick={() => loadEmployeeDetails()}
+                    >
+                      Retry
+                    </Button>
+                  </div>
+                ) : recentTickets.length === 0 ? (
+                  <div className="py-8 text-center space-y-1.5">
+                    <Ticket className="w-6 h-6 text-gray-300 mx-auto" aria-hidden="true" />
+                    <p className="text-xs font-semibold text-gray-700">No tickets created yet</p>
+                    <p className="text-[11px] text-gray-500">
+                      This user has not submitted any support tickets.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-gray-100">
+                    {recentTickets.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setSelectedTicketId(t.id)}
+                        className="w-full text-left py-3 px-2 -mx-2 rounded-md hover:bg-gray-50/90 transition-colors flex items-start justify-between gap-3 cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ed1c24]"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-red-50 text-[#c1121f] border border-red-100">
+                              Ticket Created
+                            </span>
+                            <span className="font-mono text-xs font-semibold text-[#ed1c24]">
+                              {t.ticket_number || t.id.slice(0, 8)}
+                            </span>
+                            <StatusBadge status={t.status} />
+                            <PriorityBadge priority={t.priority} />
+                          </div>
+
+                          <p className="text-xs font-semibold text-gray-900 truncate" title={t.subject}>
+                            {t.subject}
+                          </p>
+
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500">
+                            <span>Category: <strong className="font-medium text-gray-700">{t.categoryName}</strong></span>
+                            <span className="inline-flex items-center gap-1">
+                              <UserCheck className="w-3 h-3 text-gray-400" aria-hidden="true" />
+                              <strong className="font-medium text-gray-700">{t.assigneeName}</strong>
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-gray-400 tabular-nums">
+                            <span>Created: {formatDateTime(t.created_at)}</span>
+                            <span>Latest activity: {formatDateTime(t.latestActivityAt)}</span>
+                          </div>
+                        </div>
+
+                        <ChevronRight
+                          className="w-4 h-4 text-gray-400 group-hover:text-[#ed1c24] shrink-0 mt-1 transition-colors"
+                          aria-hidden="true"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
             </div>
           ) : (
             <div className="p-4 sm:p-6 space-y-5">
@@ -696,47 +867,16 @@ export default function EmployeeDetailDrawer({
                   </div>
                 </dl>
               </section>
-
-              {/* Recent Account Ticket Activity */}
-              <section className="bg-white border border-gray-200 rounded-lg p-4 space-y-3">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
-                  <Ticket className="w-3.5 h-3.5 text-gray-400" aria-hidden="true" />
-                  Recent Ticket Activity
-                </h3>
-                {isLoadingTickets ? (
-                  <p className="text-xs text-gray-500 py-2">Loading recent activity...</p>
-                ) : recentTickets.length === 0 ? (
-                  <p className="text-xs text-gray-500 py-2">
-                    No ticket activity recorded for this account yet.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-gray-100">
-                    {recentTickets.map((t) => (
-                      <div key={t.id} className="py-2.5 flex items-start justify-between gap-3 text-xs">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-semibold text-gray-800">
-                              {t.ticket_number || t.id.slice(0, 8)}
-                            </span>
-                            <StatusBadge status={t.status} />
-                            <PriorityBadge priority={t.priority} />
-                          </div>
-                          <p className="text-gray-700 font-medium truncate mt-0.5" title={t.subject}>
-                            {t.subject}
-                          </p>
-                        </div>
-                        <span className="text-[11px] text-gray-400 whitespace-nowrap tabular-nums">
-                          {formatDate(t.created_at)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
             </div>
           )}
         </div>
       </aside>
     </div>
+    <TicketDetailDrawer
+      isOpen={Boolean(selectedTicketId)}
+      ticketId={selectedTicketId}
+      onClose={() => setSelectedTicketId(null)}
+    />
+    </>
   );
 }

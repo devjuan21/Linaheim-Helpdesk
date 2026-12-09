@@ -2370,3 +2370,126 @@ export async function fetchReportsAnalyticsData(
     };
   }
 }
+
+/**
+ * Fetch ticket activity logs strictly for tickets CREATED by the specified user.
+ * Enforces Admin/Super Admin authorization and Admin company isolation.
+ * Does NOT include tickets merely assigned to the user unless they created them.
+ */
+export async function fetchUserCreatedTicketActivityLogs({
+  userId,
+  callerRole,
+  callerCompanyId = null,
+  client = supabase,
+} = {}) {
+  if (callerRole !== 'super_admin' && callerRole !== 'admin') {
+    const authErr = new Error('Access denied: only Admin or Super Admin can view user ticket activity logs.');
+    authErr.code = 'forbidden';
+    return { data: [], error: authErr };
+  }
+
+  if (!userId) {
+    return { data: [], error: null };
+  }
+
+  try {
+    const { data: ticketRows, error: ticketError } = await client
+      .from('tickets')
+      .select(`
+        id,
+        ticket_number,
+        subject,
+        status,
+        priority,
+        requester_id,
+        assigned_to,
+        created_at,
+        updated_at,
+        ticket_categories(id, name),
+        departments(id, name, company_id),
+        requester:profiles!requester_id(id, company_id),
+        assignee:profiles!assigned_to(id, first_name, last_name, email)
+      `)
+      .eq('requester_id', userId)
+      .order('created_at', { ascending: false });
+
+    if (ticketError) {
+      throw ticketError;
+    }
+
+    let scopedTickets = Array.isArray(ticketRows) ? ticketRows : [];
+
+    // Enforce company isolation for non-Super-Admin administrators
+    if (callerRole === 'admin' && callerCompanyId) {
+      const targetCompId = Number(callerCompanyId);
+      scopedTickets = scopedTickets.filter((t) => {
+        const compId = t.departments?.company_id ?? t.requester?.company_id;
+        return compId != null && Number(compId) === targetCompId;
+      });
+    }
+
+    if (scopedTickets.length === 0) {
+      return { data: [], error: null };
+    }
+
+    const ticketIds = scopedTickets.map((t) => t.id).filter(Boolean);
+    const latestActivityByTicket = new Map();
+
+    if (ticketIds.length > 0) {
+      try {
+        const { data: activityRows, error: actErr } = await client
+          .from('ticket_activity')
+          .select('id, ticket_id, activity_type, description, created_at')
+          .in('ticket_id', ticketIds)
+          .order('created_at', { ascending: false });
+
+        if (!actErr && Array.isArray(activityRows)) {
+          for (const act of activityRows) {
+            if (act?.ticket_id && !latestActivityByTicket.has(act.ticket_id)) {
+              latestActivityByTicket.set(act.ticket_id, act);
+            }
+          }
+        }
+      } catch {
+        // Non-fatal: fall back to ticket.updated_at / ticket.created_at
+      }
+    }
+
+    const enriched = scopedTickets.map((t) => {
+      const latestAct = latestActivityByTicket.get(t.id) || null;
+      const assigneeName = t.assignee
+        ? `${t.assignee.first_name || ''} ${t.assignee.last_name || ''}`.trim() ||
+          t.assignee.email ||
+          'Assigned'
+        : 'Unassigned';
+
+      return {
+        id: t.id,
+        ticket_number: t.ticket_number,
+        subject: t.subject,
+        status: t.status,
+        priority: t.priority,
+        requester_id: t.requester_id,
+        assigned_to: t.assigned_to,
+        created_at: t.created_at,
+        updated_at: t.updated_at || t.created_at,
+        categoryName: t.ticket_categories?.name || 'Uncategorized',
+        assigneeName,
+        latestActivityAt: latestAct?.created_at || t.updated_at || t.created_at,
+        latestActivityType: latestAct?.activity_type || 'ticket_created',
+        latestActivityDescription: latestAct?.description || 'Ticket created',
+      };
+    });
+
+    enriched.sort(
+      (a, b) =>
+        new Date(b.latestActivityAt || b.created_at).getTime() -
+        new Date(a.latestActivityAt || a.created_at).getTime()
+    );
+
+    return { data: enriched, error: null };
+  } catch (err) {
+    console.error('Failed to load user created ticket activity logs:', err);
+    return { data: [], error: err };
+  }
+}
