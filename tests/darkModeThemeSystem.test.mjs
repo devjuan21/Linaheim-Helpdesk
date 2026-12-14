@@ -99,3 +99,47 @@ test('5. index.css uses bare view-transition selectors with CSS vars, expand/shr
   assert.match(css, /html\.dark\s+svg\s+text\.fill-gray-900/);
   assert.doesNotMatch(css, /html\.dark\s+img\s*\{[^}]*filter:/i, 'Must never apply dark filters to images/logos');
 });
+
+test('6. Every light-mode hover/focus/active background class used in src/ has a Dark Mode override in index.css', () => {
+  const css = readFile('src/index.css');
+  const srcDir = path.join(rootDir, 'src');
+
+  const jsxFiles = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.jsx') || entry.name.endsWith('.js')) jsxFiles.push(full);
+    }
+  };
+  walk(srcDir);
+
+  const lightBgPattern =
+    /\b(?:hover|focus|active):bg-(?:white|gray-(?:50|100|200)|slate-(?:50|100)|red-(?:50|100)|rose-50|blue-(?:50|100)|amber-(?:50|100)|emerald-(?:50|100)|\[#(?:F8FAFC|f9fafb|FEF2F2|fef2f2)\])(?:\/[0-9]+)?/g;
+
+  const found = new Set();
+  for (const file of jsxFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    const matches = content.match(lightBgPattern);
+    if (matches) {
+      for (const m of matches) found.add(m);
+    }
+  }
+
+  assert.ok(found.has('hover:bg-gray-50/80'), 'End User Dashboard ticket row hover class must be audited');
+
+  const escapeForCssClass = (cls) =>
+    cls.replace(/([:/\[\]#])/g, '\\$1');
+
+  const missing = [];
+  for (const cls of found) {
+    const escaped = escapeForCssClass(cls);
+    const pseudo = cls.startsWith('hover:') ? ':hover' : cls.startsWith('focus:') ? ':focus' : ':active';
+    const expectedSelector = `html.dark .${escaped}${pseudo}`;
+    if (!css.includes(expectedSelector)) {
+      missing.push(cls);
+    }
+  }
+
+  assert.deepEqual(missing, [], `Light-mode interactive backgrounds missing Dark Mode overrides: ${missing.join(', ')}`);
+});
