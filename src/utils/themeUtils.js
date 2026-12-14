@@ -1,5 +1,6 @@
 export const THEME_STORAGE_KEY = 'linaheim-theme';
-export const THEME_TRANSITION_DURATION_MS = 720;
+export const THEME_TRANSITION_DURATION_MS = 620;
+export const THEME_TRANSITION_EASING = 'cubic-bezier(0.4, 0, 0.2, 1)';
 
 /**
  * Resolves the initial theme from explicit user preference in storage,

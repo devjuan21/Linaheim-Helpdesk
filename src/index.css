@@ -168,12 +168,12 @@ button,
 
 /* ========================================================================== */
 /* Pure Opaque Circular Wipe Theme Transitions (Light <-> Dark)               */
+/* Light -> Dark: Expanding circle on ::view-transition-new(root)             */
+/* Dark -> Light: Shrinking circle on ::view-transition-old(root)             */
 /* Zero opacity fade, zero crossfade, zero mid-transition color interpolation */
 /* ========================================================================== */
 html[data-theme-transition],
-html[data-theme-transition] *,
-html[data-theme-transition] *::before,
-html[data-theme-transition] *::after {
+html[data-theme-transition] * {
   transition: none !important;
 }
 
@@ -192,12 +192,22 @@ html[data-theme-transition] *::after {
   opacity: 1 !important;
 }
 
-::view-transition-old(root) {
+/* Light -> Dark: Dark snapshot sits on top and expands 0 -> endRadius */
+html[data-theme-transition="dark"]::view-transition-old(root) {
   z-index: 1;
 }
 
-::view-transition-new(root) {
+html[data-theme-transition="dark"]::view-transition-new(root) {
   z-index: 9999;
+}
+
+/* Dark -> Light: Dark snapshot stays on top and shrinks endRadius -> 0 */
+html[data-theme-transition="light"]::view-transition-old(root) {
+  z-index: 9999;
+}
+
+html[data-theme-transition="light"]::view-transition-new(root) {
+  z-index: 1;
 }
 
 /* ========================================================================== */

@@ -1,18 +1,23 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { flushSync } from 'react-dom';
 import {
   THEME_STORAGE_KEY,
   THEME_TRANSITION_DURATION_MS,
+  THEME_TRANSITION_EASING,
   resolveInitialTheme,
   computeMaxCircleRadius,
 } from '../utils/themeUtils';
 
-export { THEME_STORAGE_KEY, THEME_TRANSITION_DURATION_MS, resolveInitialTheme, computeMaxCircleRadius };
+export {
+  THEME_STORAGE_KEY,
+  THEME_TRANSITION_DURATION_MS,
+  THEME_TRANSITION_EASING,
+  resolveInitialTheme,
+  computeMaxCircleRadius,
+};
 
 export const ThemeContext = createContext({
   theme: 'light',
   isDark: false,
-  isTransitioning: false,
   setTheme: () => {},
   toggleTheme: () => {},
 });
@@ -29,6 +34,14 @@ function applyThemeClass(nextTheme) {
   }
 }
 
+function persistThemePreference(nextTheme) {
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+  } catch {
+    // Ignore storage quota or privacy-mode errors
+  }
+}
+
 function prefersReducedMotion() {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -38,23 +51,28 @@ function extractOrigin(originOrEvent) {
   if (typeof window === 'undefined') return { x: 0, y: 0 };
 
   if (originOrEvent && typeof originOrEvent === 'object') {
-    // Explicit { x, y } coordinates
     if (typeof originOrEvent.x === 'number' && typeof originOrEvent.y === 'number') {
       return { x: originOrEvent.x, y: originOrEvent.y };
     }
-    // React / DOM MouseEvent or KeyboardEvent from toggle button
     const target = originOrEvent.currentTarget || originOrEvent.target;
     if (target && typeof target.getBoundingClientRect === 'function') {
       const rect = target.getBoundingClientRect();
       if (rect.width > 0 || rect.height > 0) {
         return {
-          x: rect.left + rect.width / 2,
-          y: rect.top + rect.height / 2,
+          x: Math.round(rect.left + rect.width / 2),
+          y: Math.round(rect.top + rect.height / 2),
         };
       }
     }
-    if (typeof originOrEvent.clientX === 'number' && typeof originOrEvent.clientY === 'number' && (originOrEvent.clientX > 0 || originOrEvent.clientY > 0)) {
-      return { x: originOrEvent.clientX, y: originOrEvent.clientY };
+    if (
+      typeof originOrEvent.clientX === 'number' &&
+      typeof originOrEvent.clientY === 'number' &&
+      (originOrEvent.clientX > 0 || originOrEvent.clientY > 0)
+    ) {
+      return {
+        x: Math.round(originOrEvent.clientX),
+        y: Math.round(originOrEvent.clientY),
+      };
     }
   }
 
@@ -63,12 +81,13 @@ function extractOrigin(originOrEvent) {
 
 /**
  * Fallback opaque circular clip-path wipe for browsers without View Transitions API.
- * Both Light -> Dark and Dark -> Light expand a solid opaque circle outward from (x, y)
- * with zero opacity fade.
+ * - Light -> Dark: expands an opaque dark circle from 0px -> endRadius.
+ * - Dark -> Light: starts with full-screen dark circle (endRadius) over Light UI and shrinks -> 0px.
+ * Zero opacity animation in both directions.
  */
-function runFallbackRadialTransition({ nextTheme, x, y, endRadius, commitTheme, onComplete }) {
+function runFallbackRadialTransition({ nextTheme, x, y, endRadius, activeAnimationRef, onCommitDom, onComplete }) {
   if (typeof document === 'undefined' || typeof document.body === 'undefined') {
-    commitTheme();
+    onCommitDom();
     onComplete();
     return;
   }
@@ -76,23 +95,36 @@ function runFallbackRadialTransition({ nextTheme, x, y, endRadius, commitTheme, 
   const root = document.documentElement;
   root.dataset.themeTransition = nextTheme;
 
+  const isEnteringDark = nextTheme === 'dark';
   const overlay = document.createElement('div');
   overlay.setAttribute('aria-hidden', 'true');
-  overlay.style.position = 'fixed';
-  overlay.style.inset = '0';
-  overlay.style.zIndex = '99999';
-  overlay.style.pointerEvents = 'none';
-  overlay.style.opacity = '1';
-  overlay.style.backgroundColor = nextTheme === 'dark' ? '#0d1017' : '#f9fafb';
+  overlay.style.cssText =
+    'position:fixed;inset:0;z-index:99999;pointer-events:none;opacity:1;background-color:#0d1017;';
 
-  const startClip = `circle(0px at ${x}px ${y}px)`;
-  const endClip = `circle(${endRadius}px at ${x}px ${y}px)`;
+  const startClip = isEnteringDark
+    ? `circle(0px at ${x}px ${y}px)`
+    : `circle(${endRadius}px at ${x}px ${y}px)`;
+  const endClip = isEnteringDark
+    ? `circle(${endRadius}px at ${x}px ${y}px)`
+    : `circle(0px at ${x}px ${y}px)`;
 
   overlay.style.clipPath = startClip;
   document.body.appendChild(overlay);
 
+  // Dark -> Light: switch DOM to Light immediately behind the full dark circle,
+  // then shrink the dark circle toward the toggle to reveal Light Mode outside.
+  if (!isEnteringDark) {
+    onCommitDom();
+  }
+
+  let finished = false;
   const finish = () => {
-    commitTheme();
+    if (finished) return;
+    finished = true;
+    activeAnimationRef.current = null;
+    if (isEnteringDark) {
+      onCommitDom();
+    }
     if (overlay.parentNode) {
       overlay.parentNode.removeChild(overlay);
     }
@@ -104,10 +136,11 @@ function runFallbackRadialTransition({ nextTheme, x, y, endRadius, commitTheme, 
       [{ clipPath: startClip }, { clipPath: endClip }],
       {
         duration: THEME_TRANSITION_DURATION_MS,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        easing: THEME_TRANSITION_EASING,
         fill: 'forwards',
       }
     );
+    activeAnimationRef.current = anim;
     anim.onfinish = finish;
     anim.oncancel = finish;
   } else {
@@ -117,13 +150,32 @@ function runFallbackRadialTransition({ nextTheme, x, y, endRadius, commitTheme, 
 
 export function ThemeProvider({ children }) {
   const [theme, setThemeState] = useState(() => resolveInitialTheme());
-  const [isTransitioning, setIsTransitioning] = useState(false);
+  const themeRef = useRef(theme);
   const isTransitioningRef = useRef(false);
+  const activeAnimationRef = useRef(null);
 
-  // Sync DOM class whenever theme state mounts or changes
   useEffect(() => {
+    themeRef.current = theme;
     applyThemeClass(theme);
   }, [theme]);
+
+  // Cancel any in-flight animation safely on unmount
+  useEffect(() => {
+    return () => {
+      if (activeAnimationRef.current) {
+        try {
+          activeAnimationRef.current.cancel();
+        } catch {
+          // Ignore cancel errors
+        }
+        activeAnimationRef.current = null;
+      }
+      isTransitioningRef.current = false;
+      if (typeof document !== 'undefined') {
+        delete document.documentElement.dataset.themeTransition;
+      }
+    };
+  }, []);
 
   // Listen to OS theme changes only when user has NOT explicitly persisted a preference
   useEffect(() => {
@@ -137,6 +189,7 @@ export function ThemeProvider({ children }) {
         // Ignore storage errors
       }
       const next = e.matches ? 'dark' : 'light';
+      themeRef.current = next;
       applyThemeClass(next);
       setThemeState(next);
     };
@@ -146,69 +199,72 @@ export function ThemeProvider({ children }) {
 
   const setTheme = useCallback((nextTheme, originOrEvent = null) => {
     if (nextTheme !== 'light' && nextTheme !== 'dark') return;
+    if (nextTheme === themeRef.current) return;
     if (isTransitioningRef.current) return;
-
-    const persistAndApply = () => {
-      try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
-      } catch {
-        // Ignore storage quota / privacy errors
-      }
-      applyThemeClass(nextTheme);
-      setThemeState(nextTheme);
-    };
 
     // Immediate switch when reduced motion is preferred or non-browser environment
     if (typeof window === 'undefined' || typeof document === 'undefined' || prefersReducedMotion()) {
-      persistAndApply();
+      themeRef.current = nextTheme;
+      persistThemePreference(nextTheme);
+      applyThemeClass(nextTheme);
+      setThemeState(nextTheme);
       return;
     }
 
+    // Measure origin & viewport radius ONCE before any DOM mutation (zero layout thrashing)
     const { x, y } = extractOrigin(originOrEvent);
-    const endRadius = computeMaxCircleRadius(x, y, window.innerWidth, window.innerHeight);
+    const endRadius = Math.ceil(computeMaxCircleRadius(x, y, window.innerWidth, window.innerHeight));
 
     isTransitioningRef.current = true;
-    setIsTransitioning(true);
+    themeRef.current = nextTheme;
+    persistThemePreference(nextTheme);
 
-    const unlock = () => {
-      isTransitioningRef.current = false;
-      setIsTransitioning(false);
-      if (typeof document !== 'undefined') {
-        delete document.documentElement.dataset.themeTransition;
+    const finalize = () => {
+      activeAnimationRef.current = null;
+      setThemeState(nextTheme);
+      const cleanup = () => {
+        if (typeof document !== 'undefined') {
+          delete document.documentElement.dataset.themeTransition;
+        }
+        isTransitioningRef.current = false;
+      };
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(cleanup);
+      } else {
+        cleanup();
       }
     };
 
-    // Primary path: Native View Transitions API (pure solid opaque circular wipe, zero fade)
+    // Primary path: Native View Transitions API
+    // - Zero React re-renders during the 620ms GPU clip-path animation
+    // - Single batched style recalc (data-theme-transition + html.dark toggled together)
+    // - Light -> Dark: EXPANDING circle on ::view-transition-new(root) (0px -> endRadius)
+    // - Dark -> Light: SHRINKING circle on ::view-transition-old(root) (endRadius -> 0px)
     if (typeof document.startViewTransition === 'function') {
       const root = document.documentElement;
-      // Disable all CSS color/background transitions before snapshot capture so the new theme
-      // renders at 100% final opaque colors on frame 0 with zero gradual fade-in.
-      root.dataset.themeTransition = nextTheme;
+      const isEnteringDark = nextTheme === 'dark';
 
       try {
         const transition = document.startViewTransition(() => {
-          flushSync(() => {
-            persistAndApply();
-          });
+          root.dataset.themeTransition = nextTheme;
+          applyThemeClass(nextTheme);
         });
 
         transition.ready
           .then(() => {
-            // Both Light -> Dark and Dark -> Light keep ::view-transition-old(root) completely
-            // stationary underneath and expand ::view-transition-new(root) from radius 0px to
-            // endRadius at the toggle's coordinates, animating ONLY clipPath (never opacity).
-            root.animate(
-              {
-                clipPath: [
-                  `circle(0px at ${x}px ${y}px)`,
-                  `circle(${endRadius}px at ${x}px ${y}px)`,
-                ],
-              },
+            const clipPath = isEnteringDark
+              ? [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`]
+              : [`circle(${endRadius}px at ${x}px ${y}px)`, `circle(0px at ${x}px ${y}px)`];
+
+            activeAnimationRef.current = root.animate(
+              { clipPath },
               {
                 duration: THEME_TRANSITION_DURATION_MS,
-                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                easing: THEME_TRANSITION_EASING,
                 fill: 'both',
-                pseudoElement: '::view-transition-new(root)',
+                pseudoElement: isEnteringDark
+                  ? '::view-transition-new(root)'
+                  : '::view-transition-old(root)',
               }
             );
           })
@@ -216,10 +272,10 @@ export function ThemeProvider({ children }) {
             // View transition aborted or skipped
           });
 
-        transition.finished.finally(unlock);
+        transition.finished.finally(finalize);
       } catch {
-        persistAndApply();
-        unlock();
+        applyThemeClass(nextTheme);
+        finalize();
       }
       return;
     }
@@ -230,27 +286,27 @@ export function ThemeProvider({ children }) {
       x,
       y,
       endRadius,
-      commitTheme: persistAndApply,
-      onComplete: unlock,
+      activeAnimationRef,
+      onCommitDom: () => applyThemeClass(nextTheme),
+      onComplete: finalize,
     });
   }, []);
 
   const toggleTheme = useCallback(
     (originOrEvent = null) => {
-      setTheme(theme === 'dark' ? 'light' : 'dark', originOrEvent);
+      setTheme(themeRef.current === 'dark' ? 'light' : 'dark', originOrEvent);
     },
-    [theme, setTheme]
+    [setTheme]
   );
 
   const value = useMemo(
     () => ({
       theme,
       isDark: theme === 'dark',
-      isTransitioning,
       setTheme,
       toggleTheme,
     }),
-    [theme, isTransitioning, setTheme, toggleTheme]
+    [theme, setTheme, toggleTheme]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
