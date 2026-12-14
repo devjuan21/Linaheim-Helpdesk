@@ -19,7 +19,7 @@ export default function ThemeToggle({ className = '' }) {
       aria-pressed={isDark}
       title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
       data-testid="theme-toggle-button"
-      className={`relative inline-flex items-center justify-center w-9 h-9 rounded-[6px] border border-gray-200 bg-white text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ed1c24] focus-visible:ring-offset-1 disabled:opacity-70 shrink-0 overflow-hidden ${className}`}
+      className={`relative inline-flex items-center justify-center w-9 h-9 rounded-[6px] border border-gray-200 bg-white text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors duration-150 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ed1c24] focus-visible:ring-offset-1 shrink-0 overflow-hidden ${className}`}
     >
       <span className="relative w-4 h-4 flex items-center justify-center">
         <Sun

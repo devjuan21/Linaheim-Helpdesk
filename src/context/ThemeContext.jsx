@@ -62,9 +62,9 @@ function extractOrigin(originOrEvent) {
 }
 
 /**
- * Fallback radial clip-path overlay animation for browsers without View Transitions API.
- * - Light -> Dark: expands a dark circle outward from (x, y).
- * - Dark -> Light: contracts a dark circle inward back into (x, y) to reveal light mode underneath.
+ * Fallback opaque circular clip-path wipe for browsers without View Transitions API.
+ * Both Light -> Dark and Dark -> Light expand a solid opaque circle outward from (x, y)
+ * with zero opacity fade.
  */
 function runFallbackRadialTransition({ nextTheme, x, y, endRadius, commitTheme, onComplete }) {
   if (typeof document === 'undefined' || typeof document.body === 'undefined') {
@@ -73,35 +73,26 @@ function runFallbackRadialTransition({ nextTheme, x, y, endRadius, commitTheme, 
     return;
   }
 
+  const root = document.documentElement;
+  root.dataset.themeTransition = nextTheme;
+
   const overlay = document.createElement('div');
   overlay.setAttribute('aria-hidden', 'true');
   overlay.style.position = 'fixed';
   overlay.style.inset = '0';
   overlay.style.zIndex = '99999';
   overlay.style.pointerEvents = 'none';
-  overlay.style.backgroundColor = '#0d1017';
+  overlay.style.opacity = '1';
+  overlay.style.backgroundColor = nextTheme === 'dark' ? '#0d1017' : '#f9fafb';
 
-  const isEnteringDark = nextTheme === 'dark';
-  const startClip = isEnteringDark
-    ? `circle(0px at ${x}px ${y}px)`
-    : `circle(${endRadius}px at ${x}px ${y}px)`;
-  const endClip = isEnteringDark
-    ? `circle(${endRadius}px at ${x}px ${y}px)`
-    : `circle(0px at ${x}px ${y}px)`;
+  const startClip = `circle(0px at ${x}px ${y}px)`;
+  const endClip = `circle(${endRadius}px at ${x}px ${y}px)`;
 
   overlay.style.clipPath = startClip;
   document.body.appendChild(overlay);
 
-  // When returning to light mode, switch DOM immediately behind the full dark overlay,
-  // then contract the overlay into the toggle to reveal light mode underneath.
-  if (!isEnteringDark) {
-    commitTheme();
-  }
-
   const finish = () => {
-    if (isEnteringDark) {
-      commitTheme();
-    }
+    commitTheme();
     if (overlay.parentNode) {
       overlay.parentNode.removeChild(overlay);
     }
@@ -187,9 +178,11 @@ export function ThemeProvider({ children }) {
       }
     };
 
-    // Primary path: Native View Transitions API (zero-flicker snapshot circular reveal)
+    // Primary path: Native View Transitions API (pure solid opaque circular wipe, zero fade)
     if (typeof document.startViewTransition === 'function') {
       const root = document.documentElement;
+      // Disable all CSS color/background transitions before snapshot capture so the new theme
+      // renders at 100% final opaque colors on frame 0 with zero gradual fade-in.
       root.dataset.themeTransition = nextTheme;
 
       try {
@@ -201,22 +194,21 @@ export function ThemeProvider({ children }) {
 
         transition.ready
           .then(() => {
-            const isEnteringDark = nextTheme === 'dark';
-            // Light -> Dark: expand new (dark) snapshot outward from toggle
-            // Dark -> Light: contract old (dark) snapshot inward back to toggle (true reverse!)
-            const clipPath = isEnteringDark
-              ? [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`]
-              : [`circle(${endRadius}px at ${x}px ${y}px)`, `circle(0px at ${x}px ${y}px)`];
-
+            // Both Light -> Dark and Dark -> Light keep ::view-transition-old(root) completely
+            // stationary underneath and expand ::view-transition-new(root) from radius 0px to
+            // endRadius at the toggle's coordinates, animating ONLY clipPath (never opacity).
             root.animate(
-              { clipPath },
+              {
+                clipPath: [
+                  `circle(0px at ${x}px ${y}px)`,
+                  `circle(${endRadius}px at ${x}px ${y}px)`,
+                ],
+              },
               {
                 duration: THEME_TRANSITION_DURATION_MS,
                 easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
                 fill: 'both',
-                pseudoElement: isEnteringDark
-                  ? '::view-transition-new(root)'
-                  : '::view-transition-old(root)',
+                pseudoElement: '::view-transition-new(root)',
               }
             );
           })

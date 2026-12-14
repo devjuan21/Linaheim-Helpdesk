@@ -43,12 +43,15 @@ test('2. computeMaxCircleRadius covers the farthest corner of the viewport', () 
   assert.ok(THEME_TRANSITION_DURATION_MS >= 600 && THEME_TRANSITION_DURATION_MS <= 850);
 });
 
-test('3. ThemeContext implements View Transitions circular reveal, reverse light reveal, fallback, and reduced-motion', () => {
+test('3. ThemeContext implements pure opaque expanding circular wipe for both themes with zero opacity fade', () => {
   const src = readFile('src/context/ThemeContext.jsx');
 
   assert.match(src, /document\.startViewTransition/);
-  assert.match(src, /::view-transition-new\(root\)/);
-  assert.match(src, /::view-transition-old\(root\)/);
+  assert.match(src, /pseudoElement:\s*'::view-transition-new\(root\)'/);
+  assert.match(src, /circle\(0px at \$\{x\}px \$\{y\}px\)/);
+  assert.match(src, /circle\(\$\{endRadius\}px at \$\{x\}px \$\{y\}px\)/);
+  assert.doesNotMatch(src, /pseudoElement:\s*'::view-transition-old\(root\)'/, 'Old snapshot must stay stationary underneath');
+  assert.doesNotMatch(src, /animate\(\s*\{[^}]*opacity/i, 'Must never animate opacity during theme circular wipe');
   assert.match(src, /prefers-reduced-motion:\s*reduce/);
   assert.match(src, /isTransitioningRef/);
   assert.match(src, /runFallbackRadialTransition/);
@@ -75,12 +78,15 @@ test('4. index.html prevents FOUC, App wraps ThemeProvider, and Topbar + Login m
   assert.match(toggleSrc, /Switch to dark mode/);
 });
 
-test('5. index.css defines Tailwind v4 dark variant, View Transition stacking, charcoal palette, and dark SVG chart styling', () => {
+test('5. index.css disables UA fade/CSS transitions during theme wipe, locks z-index stacking, and preserves charcoal palette', () => {
   const css = readFile('src/index.css');
 
   assert.match(css, /@custom-variant\s+dark\s+\(&:where\(\.dark,\s*\.dark \*\)\);/);
-  assert.match(css, /html\[data-theme-transition="dark"\]::view-transition-new\(root\)/);
-  assert.match(css, /html\[data-theme-transition="light"\]::view-transition-old\(root\)/);
+  assert.match(css, /html\[data-theme-transition\]\s*\*[\s\S]*?transition:\s*none\s*!important;/);
+  assert.match(css, /::view-transition-group\(root\)\s*\{\s*animation:\s*none\s*!important;\s*\}/);
+  assert.match(css, /::view-transition-old\(root\),\s*::view-transition-new\(root\)\s*\{[\s\S]*?animation:\s*none\s*!important;[\s\S]*?mix-blend-mode:\s*normal\s*!important;[\s\S]*?opacity:\s*1\s*!important;/);
+  assert.match(css, /::view-transition-old\(root\)\s*\{\s*z-index:\s*1;\s*\}/);
+  assert.match(css, /::view-transition-new\(root\)\s*\{\s*z-index:\s*9999;\s*\}/);
   assert.match(css, /background-color:\s*#0d1017/);
   assert.match(css, /background-color:\s*#151922/);
   assert.match(css, /html\.dark\s+svg\s+text\.fill-gray-900/);
