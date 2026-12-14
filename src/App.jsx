@@ -5,6 +5,7 @@ import { HelpdeskProvider } from './context/HelpdeskContext';
 import { useHelpdesk } from './context/useHelpdesk';
 import { SidebarProvider } from './context/SidebarContext';
 import { ToastProvider } from './context/ToastContext';
+import { ThemeProvider } from './context/ThemeContext';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import { useAuth } from './context/useAuth';
 import LinaheimLogo from './components/ui/LinaheimLogo';
@@ -92,6 +93,7 @@ function HelpdeskRouterBridge() {
 
 export default function App() {
   return (
+    <ThemeProvider>
     <AuthProvider>
       <HelpdeskProvider>
         <SidebarProvider>
@@ -235,5 +237,6 @@ export default function App() {
         </SidebarProvider>
       </HelpdeskProvider>
     </AuthProvider>
+    </ThemeProvider>
   );
 }

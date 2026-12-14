@@ -6,6 +6,7 @@ import { useAuth } from '../../context/useAuth';
 import AccountDropdown from './AccountDropdown';
 import NotificationDropdown from '../notifications/NotificationDropdown';
 import RealtimeStatusBadge from './RealtimeStatusBadge';
+import ThemeToggle from '../ui/ThemeToggle';
 
 const routeTitles = {
   // End User
@@ -117,9 +118,10 @@ export default function Topbar({ onOpenMobileSidebar }) {
         </div>
       </div>
 
-      {/* Right: Notification icon & Profile button */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      {/* Right: Realtime status, Theme toggle, Notifications & Profile */}
+      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
         <RealtimeStatusBadge status={realtimeStatus} />
+        <ThemeToggle />
         <NotificationDropdown
           notifications={notifications}
           unreadCount={unreadNotificationCount}

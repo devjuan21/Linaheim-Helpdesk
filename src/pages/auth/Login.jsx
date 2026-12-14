@@ -8,6 +8,7 @@ import {
   X
 } from 'lucide-react';
 import LinaheimLogo from '../../components/ui/LinaheimLogo';
+import ThemeToggle from '../../components/ui/ThemeToggle';
 import { useAuth } from '../../context/useAuth';
 import { useToast } from '../../context/useToast';
 import { getRoleHomePath } from '../../context/AuthContext';
@@ -108,7 +109,10 @@ export default function Login() {
   };
 
   return (
-    <main className="box min-h-screen bg-[#f9fafb] flex items-center justify-center p-4 sm:p-6">
+    <main className="box relative min-h-screen bg-[#f9fafb] flex items-center justify-center p-4 sm:p-6">
+      <div className="fixed top-4 right-4 z-20">
+        <ThemeToggle />
+      </div>
       {/* Login Card Container matching Linaheim branding */}
       <section
         className="login-container w-full max-w-[440px] bg-white rounded-[8px] shadow-[0_4px_20px_rgba(0,0,0,0.06)] border border-gray-200 p-6 sm:p-10 animate-in fade-in zoom-in-95 duration-150"
