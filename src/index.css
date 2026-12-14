@@ -168,46 +168,57 @@ button,
 
 /* ========================================================================== */
 /* Pure Opaque Circular Wipe Theme Transitions (Light <-> Dark)               */
-/* Light -> Dark: Expanding circle on ::view-transition-new(root)             */
-/* Dark -> Light: Shrinking circle on ::view-transition-old(root)             */
-/* Zero opacity fade, zero crossfade, zero mid-transition color interpolation */
+/* Driven from Frame 0 via CSS custom properties + @keyframes on bare         */
+/* ::view-transition-old(root) / ::view-transition-new(root) selectors:       */
+/* - Light -> Dark: Expanding circle on ::view-transition-new(root)           */
+/* - Dark -> Light: Shrinking circle on ::view-transition-old(root)           */
+/* Zero 1-frame flash, zero opacity fade, zero post-transition flicker.       */
 /* ========================================================================== */
 html[data-theme-transition],
-html[data-theme-transition] * {
+html[data-theme-transition] *,
+html[data-theme-transition] *::before,
+html[data-theme-transition] *::after {
   transition: none !important;
 }
 
+@keyframes theme-circle-expand {
+  from {
+    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+}
+
+@keyframes theme-circle-shrink {
+  from {
+    clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+  to {
+    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+}
+
 ::view-transition-group(root) {
-  animation: none !important;
+  animation-duration: 0s;
 }
 
 ::view-transition-image-pair(root) {
-  isolation: auto;
+  isolation: isolate;
 }
 
-::view-transition-old(root),
+::view-transition-old(root) {
+  z-index: var(--vt-old-z, 1);
+  animation: var(--vt-old-anim, none);
+  mix-blend-mode: normal;
+  opacity: 1;
+}
+
 ::view-transition-new(root) {
-  animation: none !important;
-  mix-blend-mode: normal !important;
-  opacity: 1 !important;
-}
-
-/* Light -> Dark: Dark snapshot sits on top and expands 0 -> endRadius */
-html[data-theme-transition="dark"]::view-transition-old(root) {
-  z-index: 1;
-}
-
-html[data-theme-transition="dark"]::view-transition-new(root) {
-  z-index: 9999;
-}
-
-/* Dark -> Light: Dark snapshot stays on top and shrinks endRadius -> 0 */
-html[data-theme-transition="light"]::view-transition-old(root) {
-  z-index: 9999;
-}
-
-html[data-theme-transition="light"]::view-transition-new(root) {
-  z-index: 1;
+  z-index: var(--vt-new-z, 9999);
+  animation: var(--vt-new-anim, none);
+  mix-blend-mode: normal;
+  opacity: 1;
 }
 
 /* ========================================================================== */
@@ -226,7 +237,7 @@ html.dark {
 
 html.dark,
 html.dark body {
-  background-color: #0d1017;
+  background-color: #0d1017 !important;
   color: #f3f4f6;
 }
 

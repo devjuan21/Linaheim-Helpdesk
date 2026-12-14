@@ -34,6 +34,17 @@ function applyThemeClass(nextTheme) {
   }
 }
 
+function clearViewTransitionVars(root) {
+  if (!root) return;
+  root.style.removeProperty('--vt-x');
+  root.style.removeProperty('--vt-y');
+  root.style.removeProperty('--vt-r');
+  root.style.removeProperty('--vt-old-z');
+  root.style.removeProperty('--vt-new-z');
+  root.style.removeProperty('--vt-old-anim');
+  root.style.removeProperty('--vt-new-anim');
+}
+
 function persistThemePreference(nextTheme) {
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
@@ -52,7 +63,7 @@ function extractOrigin(originOrEvent) {
 
   if (originOrEvent && typeof originOrEvent === 'object') {
     if (typeof originOrEvent.x === 'number' && typeof originOrEvent.y === 'number') {
-      return { x: originOrEvent.x, y: originOrEvent.y };
+      return { x: Math.round(originOrEvent.x), y: Math.round(originOrEvent.y) };
     }
     const target = originOrEvent.currentTarget || originOrEvent.target;
     if (target && typeof target.getBoundingClientRect === 'function') {
@@ -154,12 +165,13 @@ export function ThemeProvider({ children }) {
   const isTransitioningRef = useRef(false);
   const activeAnimationRef = useRef(null);
 
+  // Apply initial theme class once on mount only — never re-apply on post-transition
+  // React state sync, which previously caused redundant DOM/colorScheme writes after completion.
   useEffect(() => {
-    themeRef.current = theme;
-    applyThemeClass(theme);
-  }, [theme]);
+    applyThemeClass(themeRef.current);
+  }, []);
 
-  // Cancel any in-flight animation safely on unmount
+  // Cancel any in-flight fallback animation and clean up attributes safely on unmount
   useEffect(() => {
     return () => {
       if (activeAnimationRef.current) {
@@ -172,7 +184,9 @@ export function ThemeProvider({ children }) {
       }
       isTransitioningRef.current = false;
       if (typeof document !== 'undefined') {
-        delete document.documentElement.dataset.themeTransition;
+        const root = document.documentElement;
+        delete root.dataset.themeTransition;
+        clearViewTransitionVars(root);
       }
     };
   }, []);
@@ -189,6 +203,7 @@ export function ThemeProvider({ children }) {
         // Ignore storage errors
       }
       const next = e.matches ? 'dark' : 'light';
+      if (next === themeRef.current) return;
       themeRef.current = next;
       applyThemeClass(next);
       setThemeState(next);
@@ -214,6 +229,8 @@ export function ThemeProvider({ children }) {
     // Measure origin & viewport radius ONCE before any DOM mutation (zero layout thrashing)
     const { x, y } = extractOrigin(originOrEvent);
     const endRadius = Math.ceil(computeMaxCircleRadius(x, y, window.innerWidth, window.innerHeight));
+    const root = document.documentElement;
+    const isEnteringDark = nextTheme === 'dark';
 
     isTransitioningRef.current = true;
     themeRef.current = nextTheme;
@@ -221,56 +238,59 @@ export function ThemeProvider({ children }) {
 
     const finalize = () => {
       activeAnimationRef.current = null;
+      clearViewTransitionVars(root);
+      // Sync React state (aria-pressed / labels) while data-theme-transition STILL
+      // suppresses CSS transitions, then lift the lock after paint settles so zero
+      // post-transition fade or flicker can occur.
       setThemeState(nextTheme);
-      const cleanup = () => {
-        if (typeof document !== 'undefined') {
-          delete document.documentElement.dataset.themeTransition;
-        }
+
+      const release = () => {
+        delete root.dataset.themeTransition;
         isTransitioningRef.current = false;
       };
+
       if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
-        window.requestAnimationFrame(cleanup);
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(release);
+        });
       } else {
-        cleanup();
+        release();
       }
     };
 
-    // Primary path: Native View Transitions API
-    // - Zero React re-renders during the 620ms GPU clip-path animation
-    // - Single batched style recalc (data-theme-transition + html.dark toggled together)
-    // - Light -> Dark: EXPANDING circle on ::view-transition-new(root) (0px -> endRadius)
-    // - Dark -> Light: SHRINKING circle on ::view-transition-old(root) (endRadius -> 0px)
+    // Primary path: Native View Transitions API driven purely by CSS @keyframes from Frame 0
+    // - Freeze CSS transitions BEFORE startViewTransition so zero elements interpolate colors
+    // - Set --vt-* variables BEFORE startViewTransition so Frame 0 already has the exact clip-path
+    // - Light -> Dark: expanding circle on ::view-transition-new(root) (0px -> endRadius)
+    // - Dark -> Light: shrinking circle on ::view-transition-old(root) (endRadius -> 0px)
     if (typeof document.startViewTransition === 'function') {
-      const root = document.documentElement;
-      const isEnteringDark = nextTheme === 'dark';
+      root.dataset.themeTransition = nextTheme;
+      root.style.setProperty('--vt-x', `${x}px`);
+      root.style.setProperty('--vt-y', `${y}px`);
+      root.style.setProperty('--vt-r', `${endRadius}px`);
+
+      if (isEnteringDark) {
+        root.style.setProperty('--vt-old-z', '1');
+        root.style.setProperty('--vt-new-z', '9999');
+        root.style.setProperty('--vt-old-anim', 'none');
+        root.style.setProperty(
+          '--vt-new-anim',
+          `theme-circle-expand ${THEME_TRANSITION_DURATION_MS}ms ${THEME_TRANSITION_EASING} both`
+        );
+      } else {
+        root.style.setProperty('--vt-old-z', '9999');
+        root.style.setProperty('--vt-new-z', '1');
+        root.style.setProperty(
+          '--vt-old-anim',
+          `theme-circle-shrink ${THEME_TRANSITION_DURATION_MS}ms ${THEME_TRANSITION_EASING} both`
+        );
+        root.style.setProperty('--vt-new-anim', 'none');
+      }
 
       try {
         const transition = document.startViewTransition(() => {
-          root.dataset.themeTransition = nextTheme;
           applyThemeClass(nextTheme);
         });
-
-        transition.ready
-          .then(() => {
-            const clipPath = isEnteringDark
-              ? [`circle(0px at ${x}px ${y}px)`, `circle(${endRadius}px at ${x}px ${y}px)`]
-              : [`circle(${endRadius}px at ${x}px ${y}px)`, `circle(0px at ${x}px ${y}px)`];
-
-            activeAnimationRef.current = root.animate(
-              { clipPath },
-              {
-                duration: THEME_TRANSITION_DURATION_MS,
-                easing: THEME_TRANSITION_EASING,
-                fill: 'both',
-                pseudoElement: isEnteringDark
-                  ? '::view-transition-new(root)'
-                  : '::view-transition-old(root)',
-              }
-            );
-          })
-          .catch(() => {
-            // View transition aborted or skipped
-          });
 
         transition.finished.finally(finalize);
       } catch {

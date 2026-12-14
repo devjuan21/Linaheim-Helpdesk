@@ -43,19 +43,22 @@ test('2. computeMaxCircleRadius covers the farthest corner of the viewport', () 
   assert.ok(THEME_TRANSITION_DURATION_MS >= 550 && THEME_TRANSITION_DURATION_MS <= 750);
 });
 
-test('3. ThemeContext implements expanding Light->Dark and shrinking Dark->Light circular wipe with zero fade and zero mid-animation re-renders', () => {
+test('3. ThemeContext drives expanding Light->Dark and shrinking Dark->Light via Frame-0 CSS keyframes with zero post-transition flicker', () => {
   const src = readFile('src/context/ThemeContext.jsx');
 
   assert.match(src, /document\.startViewTransition/);
-  assert.match(src, /::view-transition-new\(root\)/);
-  assert.match(src, /::view-transition-old\(root\)/);
-  assert.match(src, /circle\(0px at \$\{x\}px \$\{y\}px\)/);
-  assert.match(src, /circle\(\$\{endRadius\}px at \$\{x\}px \$\{y\}px\)/);
+  assert.match(src, /theme-circle-expand/);
+  assert.match(src, /theme-circle-shrink/);
+  assert.match(src, /--vt-old-z/);
+  assert.match(src, /--vt-new-z/);
+  assert.match(src, /--vt-old-anim/);
+  assert.match(src, /--vt-new-anim/);
+  assert.match(src, /clearViewTransitionVars/);
   assert.doesNotMatch(src, /flushSync/, 'Must not block snapshot capture with synchronous React flushSync');
+  assert.doesNotMatch(src, /useEffect\(\(\)\s*=>\s*\{[\s\S]*?applyThemeClass\(theme\)/, 'Must not re-apply theme class on post-transition React state sync');
   assert.doesNotMatch(src, /animate\(\s*\{[^}]*opacity/i, 'Must never animate opacity during theme circular wipe');
   assert.match(src, /prefers-reduced-motion:\s*reduce/);
   assert.match(src, /isTransitioningRef/);
-  assert.match(src, /activeAnimationRef/);
   assert.match(src, /runFallbackRadialTransition/);
   assert.match(src, /dataset\.themeTransition\s*=\s*nextTheme/);
 });
@@ -80,17 +83,17 @@ test('4. index.html prevents FOUC, App wraps ThemeProvider, and Topbar + Login m
   assert.match(toggleSrc, /Switch to dark mode/);
 });
 
-test('5. index.css disables UA fade/CSS transitions, sets opposite expand/shrink z-index stacking, and preserves charcoal palette', () => {
+test('5. index.css uses bare view-transition selectors with CSS vars, expand/shrink keyframes, transition freeze, and charcoal palette', () => {
   const css = readFile('src/index.css');
 
   assert.match(css, /@custom-variant\s+dark\s+\(&:where\(\.dark,\s*\.dark \*\)\);/);
   assert.match(css, /html\[data-theme-transition\]\s*\*[\s\S]*?transition:\s*none\s*!important;/);
-  assert.match(css, /::view-transition-group\(root\)\s*\{\s*animation:\s*none\s*!important;\s*\}/);
-  assert.match(css, /::view-transition-old\(root\),\s*::view-transition-new\(root\)\s*\{[\s\S]*?animation:\s*none\s*!important;[\s\S]*?mix-blend-mode:\s*normal\s*!important;[\s\S]*?opacity:\s*1\s*!important;/);
-  assert.match(css, /html\[data-theme-transition="dark"\]::view-transition-old\(root\)\s*\{\s*z-index:\s*1;\s*\}/);
-  assert.match(css, /html\[data-theme-transition="dark"\]::view-transition-new\(root\)\s*\{\s*z-index:\s*9999;\s*\}/);
-  assert.match(css, /html\[data-theme-transition="light"\]::view-transition-old\(root\)\s*\{\s*z-index:\s*9999;\s*\}/);
-  assert.match(css, /html\[data-theme-transition="light"\]::view-transition-new\(root\)\s*\{\s*z-index:\s*1;\s*\}/);
+  assert.match(css, /@keyframes\s+theme-circle-expand/);
+  assert.match(css, /@keyframes\s+theme-circle-shrink/);
+  assert.match(css, /::view-transition-image-pair\(root\)\s*\{\s*isolation:\s*isolate;\s*\}/);
+  assert.match(css, /::view-transition-old\(root\)\s*\{[\s\S]*?z-index:\s*var\(--vt-old-z,\s*1\);[\s\S]*?animation:\s*var\(--vt-old-anim,\s*none\);/);
+  assert.match(css, /::view-transition-new\(root\)\s*\{[\s\S]*?z-index:\s*var\(--vt-new-z,\s*9999\);[\s\S]*?animation:\s*var\(--vt-new-anim,\s*none\);/);
+  assert.doesNotMatch(css, /html\[data-theme-transition=/, 'Must not rely on element-qualified ::view-transition selectors');
   assert.match(css, /background-color:\s*#0d1017/);
   assert.match(css, /background-color:\s*#151922/);
   assert.match(css, /html\.dark\s+svg\s+text\.fill-gray-900/);
