@@ -187,3 +187,13 @@ test('7. Every base light-mode background class used in src/ (dropzones, selecte
 
   assert.deepEqual(missing, [], `Base light-mode backgrounds missing Dark Mode overrides: ${missing.join(', ')}`);
 });
+
+test('8. TicketProgressIndicator keeps transparent desktop stage items and crisp white active dot in Dark Mode', () => {
+  const src = readFile('src/components/tickets/TicketProgressIndicator.jsx');
+  const css = readFile('src/index.css');
+
+  assert.match(src, /max-sm:bg-gray-50\s+sm:bg-transparent/);
+  assert.match(src, /bg-\[#ffffff\]/, 'Active stage center dot must stay crisp white in Dark Mode');
+  assert.match(src, /dark:ring-\[#ed1c24\]\/25/);
+  assert.match(css, /html\.dark\s+\.sm\\:bg-transparent\s*\{\s*background-color:\s*transparent\s*!important;\s*\}/);
+});

@@ -65,12 +65,12 @@ export default function TicketProgressIndicator({ status }) {
             return (
               <div
                 key={stage.key}
-                className="flex flex-col items-center text-center p-2 rounded-lg bg-gray-50 sm:bg-transparent"
+                className="flex flex-col items-center text-center p-2 rounded-lg max-sm:bg-gray-50 sm:bg-transparent"
               >
                 <div
                   className={`w-8 h-8 rounded-full flex items-center justify-center font-semibold text-xs border transition-colors mb-2 ${
                     isCurrent
-                      ? 'bg-[#ed1c24] text-white border-[#ed1c24] shadow-xs ring-4 ring-red-100'
+                      ? 'bg-[#ed1c24] text-white border-[#ed1c24] shadow-xs ring-4 ring-red-100 dark:ring-[#ed1c24]/25'
                       : isCompleted
                       ? 'bg-emerald-600 text-white border-emerald-600'
                       : 'bg-white text-gray-400 border-gray-300'
@@ -79,7 +79,7 @@ export default function TicketProgressIndicator({ status }) {
                   {isCompleted ? (
                     <Check className="w-4 h-4 stroke-[3]" />
                   ) : isCurrent ? (
-                    <span className="w-2 h-2 rounded-full bg-white" />
+                    <span className="w-2 h-2 rounded-full bg-[#ffffff]" />
                   ) : (
                     <Circle className="w-3.5 h-3.5" />
                   )}
@@ -91,7 +91,7 @@ export default function TicketProgressIndicator({ status }) {
                       ? 'text-gray-900 font-bold'
                       : isCompleted
                       ? 'text-gray-700 font-medium'
-                      : 'text-gray-400'
+                      : 'text-gray-400 dark:text-[#94a3b8]'
                   }`}
                 >
                   {stage.label}

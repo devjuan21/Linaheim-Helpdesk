@@ -288,6 +288,12 @@ html.dark .bg-gray-200\/80 {
   background-color: #2d3548 !important;
 }
 
+@media (min-width: 640px) {
+  html.dark .sm\:bg-transparent {
+    background-color: transparent !important;
+  }
+}
+
 /* Interactive Hover, Focus & Active Surfaces (never flash light backgrounds in Dark Mode) */
 html.dark .hover\:bg-white:hover,
 html.dark .hover\:bg-gray-50:hover,
