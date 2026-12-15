@@ -249,3 +249,11 @@ test('12. Dark Mode divide-gray rules use Tailwind v4 :not(:last-child) selector
   assert.match(css, /html\.dark\s+\.divide-gray-200\s*>\s*:not\(:last-child\)/);
   assert.doesNotMatch(css, /html\.dark\s+\.divide-gray-100\s*>\s*:not\(\[hidden\]\)/);
 });
+
+test('13. Admin and Super Admin sidebars use the same Dark Mode-safe active nav styling as End User', () => {
+  for (const rel of ['src/layouts/AdminSidebar.jsx', 'src/layouts/SuperAdminSidebar.jsx']) {
+    const src = readFile(rel);
+    assert.match(src, /bg-red-50 text-\[#ed1c24\] font-semibold border-l-4 border-\[#ed1c24\] pl-2/);
+    assert.doesNotMatch(src, /bg-\[#FFF1F2\]/);
+  }
+});

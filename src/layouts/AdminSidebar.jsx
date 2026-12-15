@@ -25,9 +25,9 @@ export default function AdminSidebar({ isOpen, onClose }) {
     const base =
       'flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors duration-150 active:scale-[0.98] group relative overflow-hidden';
     if (isActive) {
-      return `${base} bg-[#FFF1F2] text-[#C1121F] font-semibold border-l-4 border-[#ED1C24] pl-2`;
+      return `${base} bg-red-50 text-[#ed1c24] font-semibold border-l-4 border-[#ed1c24] pl-2`;
     }
-    return `${base} text-[#64748B] hover:text-[#C1121F] hover:bg-[#FEF2F2]`;
+    return `${base} text-gray-600 hover:text-gray-900 hover:bg-gray-100/80`;
   };
 
   const renderSidebarContent = (collapsed) => (
