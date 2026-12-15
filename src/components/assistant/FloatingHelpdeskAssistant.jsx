@@ -20,6 +20,13 @@ import {
   loadUserConversations,
   saveUserConversations,
 } from '../../services/kbAssistantService';
+import {
+  DRAG_THRESHOLD_PX,
+  clampLauncherPosition,
+  snapLauncherToEdge,
+  loadLauncherPosition,
+  saveLauncherPosition,
+} from '../../utils/assistantPosition';
 
 const PUBLIC_AUTH_ROUTES = ['/login', '/forgot-password', '/set-new-password'];
 const DEDICATED_ASSISTANT_ROUTES = [
@@ -106,10 +113,157 @@ export default function FloatingHelpdeskAssistant() {
   const [isSending, setIsSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
 
+  // Draggable chat-head position (persisted in localStorage, updated via transform with zero drag re-renders)
+  const [launcherPos, setLauncherPos] = useState(() =>
+    loadLauncherPosition(
+      typeof window !== 'undefined' ? window.innerWidth : 1280,
+      typeof window !== 'undefined' ? window.innerHeight : 720
+    )
+  );
+  const launcherWrapperRef = useRef(null);
+  const launcherPosRef = useRef(launcherPos);
+  const dragStateRef = useRef({
+    active: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+    moved: false,
+  });
+  const suppressClickRef = useRef(false);
+
   const isSendingRef = useRef(false);
   const panelStateRef = useRef(panelState);
   const messagesEndRef = useRef(null);
   const textareaRef = useRef(null);
+
+  useEffect(() => {
+    launcherPosRef.current = launcherPos;
+  }, [launcherPos]);
+
+  // Keep draggable launcher strictly inside viewport on window resize
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    let rafId = null;
+    const handleResize = () => {
+      if (rafId != null) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        const clamped = clampLauncherPosition(
+          launcherPosRef.current,
+          window.innerWidth,
+          window.innerHeight
+        );
+        launcherPosRef.current = clamped;
+        if (launcherWrapperRef.current) {
+          launcherWrapperRef.current.style.transform = `translate3d(${clamped.x}px, ${clamped.y}px, 0)`;
+        }
+        setLauncherPos(clamped);
+        saveLauncherPosition(clamped);
+      });
+    };
+    window.addEventListener('resize', handleResize);
+    return () => {
+      if (rafId != null) cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, []);
+
+  const handleLauncherPointerDown = useCallback((e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    const el = launcherWrapperRef.current;
+    if (!el) return;
+    dragStateRef.current = {
+      active: true,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: launcherPosRef.current.x,
+      originY: launcherPosRef.current.y,
+      moved: false,
+    };
+    suppressClickRef.current = false;
+    el.style.transition = 'none';
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore pointer capture errors
+    }
+  }, []);
+
+  const handleLauncherPointerMove = useCallback((e) => {
+    const state = dragStateRef.current;
+    if (!state.active || state.pointerId !== e.pointerId) return;
+    const dx = e.clientX - state.startX;
+    const dy = e.clientY - state.startY;
+    if (!state.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+    state.moved = true;
+
+    const next = clampLauncherPosition(
+      { x: state.originX + dx, y: state.originY + dy },
+      window.innerWidth,
+      window.innerHeight
+    );
+    launcherPosRef.current = next;
+    if (launcherWrapperRef.current) {
+      launcherWrapperRef.current.style.transform = `translate3d(${next.x}px, ${next.y}px, 0)`;
+    }
+  }, []);
+
+  const finishLauncherDrag = useCallback((e) => {
+    const state = dragStateRef.current;
+    if (!state.active || (e.pointerId !== undefined && state.pointerId !== e.pointerId)) return;
+    state.active = false;
+    state.pointerId = null;
+
+    try {
+      e.currentTarget?.releasePointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore pointer capture errors
+    }
+
+    const el = launcherWrapperRef.current;
+    if (el) {
+      el.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
+    }
+
+    if (state.moved) {
+      suppressClickRef.current = true;
+      const snapped = snapLauncherToEdge(
+        launcherPosRef.current,
+        window.innerWidth,
+        window.innerHeight
+      );
+      launcherPosRef.current = snapped;
+      if (el) {
+        el.style.transform = `translate3d(${snapped.x}px, ${snapped.y}px, 0)`;
+      }
+      setLauncherPos(snapped);
+      saveLauncherPosition(snapped);
+    }
+  }, []);
+
+  const handleLauncherKeyDown = useCallback((e) => {
+    if (!e.shiftKey) return;
+    const step = 24;
+    let dx = 0;
+    let dy = 0;
+    if (e.key === 'ArrowLeft') dx = -step;
+    else if (e.key === 'ArrowRight') dx = step;
+    else if (e.key === 'ArrowUp') dy = -step;
+    else if (e.key === 'ArrowDown') dy = step;
+    else return;
+
+    e.preventDefault();
+    const next = clampLauncherPosition(
+      { x: launcherPosRef.current.x + dx, y: launcherPosRef.current.y + dy },
+      window.innerWidth,
+      window.innerHeight
+    );
+    launcherPosRef.current = next;
+    setLauncherPos(next);
+    saveLauncherPosition(next);
+  }, []);
 
   useEffect(() => {
     panelStateRef.current = panelState;
@@ -223,6 +377,10 @@ export default function FloatingHelpdeskAssistant() {
   }, [isOpen, minimizeAssistant]);
 
   const handleToggleLauncher = useCallback(() => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
     if (!isOpen) {
       setHasUnread(false);
     }
@@ -367,6 +525,9 @@ export default function FloatingHelpdeskAssistant() {
       : kbStatus === 'ready'
       ? `${publishedArticles.length} published KB ${publishedArticles.length === 1 ? 'article' : 'articles'}`
       : 'Knowledge Base Assistant';
+
+  const isLauncherOnLeft =
+    typeof window !== 'undefined' && launcherPos.x + 24 < window.innerWidth / 2;
 
   return (
     <>
@@ -643,13 +804,22 @@ export default function FloatingHelpdeskAssistant() {
           </form>
       </aside>
 
-      {/* Floating Launcher Button (visible when closed/minimized so it never overlaps the composer) */}
+      {/* Draggable Floating Launcher Button (visible when closed/minimized so it never overlaps the composer) */}
       {!isOpen && (
-        <div className="fixed bottom-5 right-5 z-40 group">
-          {/* Hover Tooltip */}
+        <div
+          ref={launcherWrapperRef}
+          style={{
+            transform: `translate3d(${launcherPos.x}px, ${launcherPos.y}px, 0)`,
+            transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+          className="fixed top-0 left-0 z-40 group select-none"
+        >
+          {/* Hover Tooltip (auto-flips side based on nearest screen edge) */}
           <span
             role="tooltip"
-            className="hidden sm:block pointer-events-none absolute right-14 top-1/2 -translate-y-1/2 whitespace-nowrap px-2.5 py-1 rounded-[6px] bg-gray-900 text-[#ffffff] text-xs font-medium shadow-md opacity-0 translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 group-focus-within:opacity-100 group-focus-within:translate-x-0 transition-all duration-150"
+            className={`hidden sm:block pointer-events-none absolute top-1/2 -translate-y-1/2 whitespace-nowrap px-2.5 py-1 rounded-[6px] bg-gray-900 text-[#ffffff] text-xs font-medium shadow-md opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 ${
+              isLauncherOnLeft ? 'left-14' : 'right-14'
+            }`}
           >
             IT Helpdesk Assistant
           </span>
@@ -657,19 +827,24 @@ export default function FloatingHelpdeskAssistant() {
           <button
             type="button"
             onClick={handleToggleLauncher}
-            aria-label="Open IT Helpdesk Assistant"
+            onPointerDown={handleLauncherPointerDown}
+            onPointerMove={handleLauncherPointerMove}
+            onPointerUp={finishLauncherDrag}
+            onPointerCancel={finishLauncherDrag}
+            onKeyDown={handleLauncherKeyDown}
+            aria-label="Open IT Helpdesk Assistant (drag to reposition)"
             aria-expanded={false}
-            title="IT Helpdesk Assistant"
+            title="IT Helpdesk Assistant — drag to move"
             data-testid="floating-assistant-launcher"
-            className="relative w-12 h-12 rounded-full bg-white border border-gray-200 dark:border-[#363f54] hover:border-[#ed1c24]/50 shadow-lg hover:shadow-xl flex items-center justify-center transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ed1c24] focus-visible:ring-offset-2"
+            className="relative w-12 h-12 rounded-full bg-white border border-gray-200 dark:border-[#363f54] hover:border-[#ed1c24]/50 shadow-lg hover:shadow-xl flex items-center justify-center cursor-grab active:cursor-grabbing touch-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ed1c24] focus-visible:ring-offset-2"
           >
-            <AssistantIcon className="w-8 h-8" />
+            <AssistantIcon className="w-8 h-8 pointer-events-none" />
 
             {hasUnread && (
               <span
                 aria-label="Unread assistant reply"
                 data-testid="floating-assistant-unread"
-                className="absolute top-0 right-0 w-3 h-3 rounded-full bg-[#ed1c24] ring-2 ring-white dark:ring-[#151922]"
+                className="absolute top-0 right-0 w-3 h-3 rounded-full bg-[#ed1c24] ring-2 ring-white dark:ring-[#151922] pointer-events-none"
               />
             )}
           </button>

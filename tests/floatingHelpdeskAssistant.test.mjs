@@ -3,6 +3,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  ASSISTANT_POSITION_STORAGE_KEY,
+  LAUNCHER_MARGIN,
+  LAUNCHER_SIZE,
+  DRAG_THRESHOLD_PX,
+  clampLauncherPosition,
+  snapLauncherToEdge,
+  loadLauncherPosition,
+  saveLauncherPosition,
+} from '../src/utils/assistantPosition.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,9 +35,16 @@ test('1. FloatingHelpdeskAssistant and AssistantProvider are mounted globally ac
 test('2. FloatingHelpdeskAssistant renders docked right-side workspace on desktop, overlay on tablet, full-screen on mobile', () => {
   const src = readFile('src/components/assistant/FloatingHelpdeskAssistant.jsx');
 
-  // Floating bottom-right launcher + tooltip + Linaheim red branding
+  // Floating launcher + tooltip + Linaheim red branding
   assert.match(src, /data-testid="floating-assistant-launcher"/);
-  assert.match(src, /fixed\s+bottom-5\s+right-5/);
+  assert.match(src, /fixed\s+top-0\s+left-0/);
+  assert.match(src, /onPointerDown=\{handleLauncherPointerDown\}/);
+  assert.match(src, /onPointerMove=\{handleLauncherPointerMove\}/);
+  assert.match(src, /onPointerUp=\{finishLauncherDrag\}/);
+  assert.match(src, /onPointerCancel=\{finishLauncherDrag\}/);
+  assert.match(src, /suppressClickRef/);
+  assert.match(src, /touch-none/);
+  assert.match(src, /select-none/);
   assert.match(src, /bg-\[#ed1c24\]/);
   assert.match(src, /role="tooltip"/);
 
@@ -116,4 +133,47 @@ test('6. FloatingHelpdeskAssistant auto-closes and hides on dedicated IT Helpdes
   assert.match(src, /'\/it-support\/knowledge-base'/);
   assert.match(src, /isAuthenticated && activeUserId && !isAuthPage && !isDedicatedAssistantPage/);
   assert.match(src, /if \(isDedicatedAssistantPage && isOpen\)\s*\{\s*closeAssistant\(\);\s*\}/);
+});
+
+test('7. assistantPosition clamps inside viewport, snaps to nearest edge, and safely persists coordinates', () => {
+  assert.ok(DRAG_THRESHOLD_PX >= 4 && DRAG_THRESHOLD_PX <= 12);
+
+  // Clamping out-of-bounds coordinates (all 4 edges)
+  assert.deepEqual(clampLauncherPosition({ x: -100, y: -50 }, 1280, 720), {
+    x: LAUNCHER_MARGIN,
+    y: LAUNCHER_MARGIN,
+  });
+  assert.deepEqual(clampLauncherPosition({ x: 5000, y: 5000 }, 1280, 720), {
+    x: 1280 - LAUNCHER_SIZE - LAUNCHER_MARGIN,
+    y: 720 - LAUNCHER_SIZE - LAUNCHER_MARGIN,
+  });
+
+  // Edge snapping (left half snaps left, right half snaps right, keeps Y)
+  assert.deepEqual(snapLauncherToEdge({ x: 200, y: 300 }, 1280, 720), {
+    x: LAUNCHER_MARGIN,
+    y: 300,
+  });
+  assert.deepEqual(snapLauncherToEdge({ x: 900, y: 300 }, 1280, 720), {
+    x: 1280 - LAUNCHER_SIZE - LAUNCHER_MARGIN,
+    y: 300,
+  });
+
+  // Save + restore + viewport resize clamping
+  const mem = new Map();
+  const storage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, v),
+  };
+  saveLauncherPosition({ x: 1216, y: 656 }, storage);
+  assert.ok(mem.has(ASSISTANT_POSITION_STORAGE_KEY));
+  // When viewport shrinks, loaded position is clamped inside smaller screen
+  const restoredSmall = loadLauncherPosition(390, 844, storage);
+  assert.equal(restoredSmall.x, 390 - LAUNCHER_SIZE - LAUNCHER_MARGIN);
+  assert.equal(restoredSmall.y, 656);
+
+  // Corrupt storage falls back safely to bottom-right default
+  storage.setItem(ASSISTANT_POSITION_STORAGE_KEY, '{bad-json');
+  const fallback = loadLauncherPosition(1280, 720, storage);
+  assert.equal(fallback.x, 1280 - LAUNCHER_SIZE - 20);
+  assert.equal(fallback.y, 720 - LAUNCHER_SIZE - 20);
 });
