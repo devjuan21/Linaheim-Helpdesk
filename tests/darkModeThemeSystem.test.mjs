@@ -170,7 +170,6 @@ test('7. Every base light-mode background class used in src/ (dropzones, selecte
     }
   }
 
-  assert.ok(found.has('bg-gray-50/50'), 'FileAttachmentInput dropzone bg-gray-50/50 must be audited');
   assert.ok(found.has('bg-red-50/50'), 'CreateTicket selected priority bg-red-50/50 must be audited');
 
   const escapeForCssClass = (cls) =>

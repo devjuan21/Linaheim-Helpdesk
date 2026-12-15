@@ -9,7 +9,6 @@ import {
   ChevronUp,
   KeyRound
 } from 'lucide-react';
-import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import FormField from '../../components/ui/FormField';
 import Input from '../../components/ui/Input';
@@ -244,9 +243,24 @@ export default function CreateTicket() {
   };
 
   const currentSubcategories = getSubcategoriesForCategory(formData.category);
+  const selectedPriorityMeta =
+    TICKET_PRIORITIES.find((p) => p.value === formData.priority) || TICKET_PRIORITIES[1];
+
+  const handlePriorityKeyDown = (e, idx) => {
+    if (isSubmitting) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const next = TICKET_PRIORITIES[(idx + 1) % TICKET_PRIORITIES.length];
+      handlePrioritySelect(next.value);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const prev = TICKET_PRIORITIES[(idx - 1 + TICKET_PRIORITIES.length) % TICKET_PRIORITIES.length];
+      handlePrioritySelect(prev.value);
+    }
+  };
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
+    <div className="max-w-3xl mx-auto py-1 space-y-6">
       {/* Honest Feedback Banner: Displayed when backend persistence is required */}
       {submissionFeedback && submissionFeedback.backendRequired && (
         <div
@@ -312,177 +326,162 @@ export default function CreateTicket() {
         </div>
       )}
 
-      {/* Main Ticket Form Card */}
-      <Card>
-        <form onSubmit={handleSubmit} noValidate className="space-y-6">
-          {/* Section 1: Requester Information (Read-Only) */}
-          <RequesterInfoSection />
+      {/* Flat Single-Surface Ticket Form */}
+      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+        {/* Section 1: Requester Information (Flat, no nested card) */}
+        <RequesterInfoSection />
 
-          {/* Section 2: Subject */}
-          <FormField
+        {/* Section 2: Subject */}
+        <FormField
+          id="ticket-subject"
+          label="Subject"
+          required
+          error={errors.subject}
+        >
+          <Input
             id="ticket-subject"
-            label="Subject"
-            required
-            error={errors.subject}
-          >
-            <Input
-              id="ticket-subject"
-              placeholder="Brief summary of the issue..."
-              value={formData.subject}
-              onChange={(e) => {
-                setFormData((prev) => ({ ...prev, subject: e.target.value }));
-                if (errors.subject) setErrors((prev) => ({ ...prev, subject: undefined }));
-              }}
-              hasError={Boolean(errors.subject)}
-              disabled={isSubmitting}
-            />
-          </FormField>
+            placeholder="Brief summary of the issue..."
+            value={formData.subject}
+            onChange={(e) => {
+              setFormData((prev) => ({ ...prev, subject: e.target.value }));
+              if (errors.subject) setErrors((prev) => ({ ...prev, subject: undefined }));
+            }}
+            hasError={Boolean(errors.subject)}
+            disabled={isSubmitting}
+          />
+        </FormField>
 
-          {/* Section 3: Category and Subcategory */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField
+        {/* Section 3: Category and Subcategory */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <FormField
+            id="ticket-category"
+            label="Category"
+            required
+            error={errors.category}
+          >
+            <Select
               id="ticket-category"
-              label="Category"
-              required
-              error={errors.category}
-            >
-              <Select
-                id="ticket-category"
-                value={formData.category}
-                onChange={handleCategoryChange}
-                options={categorySelectOptions}
-                placeholder="Choose a category"
-                hasError={Boolean(errors.category)}
-                disabled={isSubmitting}
-              />
-            </FormField>
+              value={formData.category}
+              onChange={handleCategoryChange}
+              options={categorySelectOptions}
+              placeholder="Choose a category"
+              hasError={Boolean(errors.category)}
+              disabled={isSubmitting}
+            />
+          </FormField>
 
-            <FormField
+          <FormField
+            id="ticket-subcategory"
+            label="Subcategory"
+            required
+            error={errors.subcategory}
+          >
+            <Select
               id="ticket-subcategory"
-              label="Subcategory"
-              required
-              error={errors.subcategory}
-            >
-              <Select
-                id="ticket-subcategory"
-                value={formData.subcategory}
-                onChange={handleSubcategoryChange}
-                options={activeSubcategoryOptions.length > 0 ? activeSubcategoryOptions : currentSubcategories}
-                placeholder={formData.category ? 'Choose a subcategory' : 'Select category first'}
-                hasError={Boolean(errors.subcategory)}
-                disabled={!formData.category || isSubmitting}
-              />
-            </FormField>
-          </div>
-
-          {/* Section 4: Priority Selection */}
-          <FormField
-            id="ticket-priority"
-            label="Priority Level"
-            required
-            error={errors.priority}
-          >
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-              {TICKET_PRIORITIES.map((p) => {
-                const isSelected = formData.priority === p.value;
-                const borderClass = isSelected
-                  ? 'border-[#ed1c24] bg-red-50/50 dark:bg-[#ed1c24]/15 ring-1 ring-[#ed1c24]'
-                  : 'border-gray-200 hover:border-gray-300 bg-white hover:bg-gray-50/60';
-
-                return (
-                  <div
-                    key={p.value}
-                    role="radio"
-                    aria-checked={isSelected}
-                    tabIndex={isSubmitting ? -1 : 0}
-                    onClick={() => !isSubmitting && handlePrioritySelect(p.value)}
-                    onKeyDown={(e) => {
-                      if (!isSubmitting && (e.key === 'Enter' || e.key === ' ')) {
-                        e.preventDefault();
-                        handlePrioritySelect(p.value);
-                      }
-                    }}
-                    className={`p-3.5 rounded-[8px] border cursor-pointer transition-colors ${borderClass} flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ed1c24]`}
-                  >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="font-semibold text-sm text-gray-900">{p.label}</span>
-                      <span
-                        className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                          isSelected ? 'border-[#ed1c24] bg-[#ed1c24]' : 'border-gray-300 bg-white'
-                        }`}
-                      >
-                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-[#ffffff]" />}
-                      </span>
-                    </div>
-                    <p
-                      className={`text-xs leading-snug ${
-                        isSelected ? 'text-gray-600 dark:text-gray-300' : 'text-gray-500'
-                      }`}
-                    >
-                      {p.description}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
+              value={formData.subcategory}
+              onChange={handleSubcategoryChange}
+              options={activeSubcategoryOptions.length > 0 ? activeSubcategoryOptions : currentSubcategories}
+              placeholder={formData.category ? 'Choose a subcategory' : 'Select category first'}
+              hasError={Boolean(errors.subcategory)}
+              disabled={!formData.category || isSubmitting}
+            />
           </FormField>
+        </div>
 
-          {/* Section 5: Description */}
-          <FormField
+        {/* Section 4: Priority Level (Compact Horizontal Segmented Control) */}
+        <FormField
+          id="ticket-priority"
+          label="Priority Level"
+          required
+          error={errors.priority}
+          hint={selectedPriorityMeta?.description}
+        >
+          <div
+            role="radiogroup"
+            aria-label="Priority Level"
+            className="grid grid-cols-2 sm:grid-cols-4 rounded-[6px] border border-gray-200 bg-white overflow-hidden divide-x divide-gray-200 max-sm:divide-y"
+          >
+            {TICKET_PRIORITIES.map((p, idx) => {
+              const isSelected = formData.priority === p.value;
+
+              return (
+                <button
+                  key={p.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  tabIndex={isSelected ? 0 : -1}
+                  disabled={isSubmitting}
+                  onClick={() => !isSubmitting && handlePrioritySelect(p.value)}
+                  onKeyDown={(e) => handlePriorityKeyDown(e, idx)}
+                  className={`h-[38px] px-3 text-xs tracking-wide transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ed1c24] disabled:cursor-not-allowed disabled:opacity-60 ${
+                    isSelected
+                      ? 'bg-red-50/50 text-[#c1121f] font-semibold shadow-[inset_0_-2px_0_0_#ed1c24]'
+                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 font-medium'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+        </FormField>
+
+        {/* Section 5: Description */}
+        <FormField
+          id="ticket-description"
+          label="Description"
+          required
+          error={errors.description}
+        >
+          <Textarea
             id="ticket-description"
-            label="Description"
-            required
-            error={errors.description}
-          >
-            <Textarea
-              id="ticket-description"
-              rows={5}
-              placeholder="Provide a detailed description of the problem..."
-              value={formData.description}
-              onChange={(e) => {
-                setFormData((prev) => ({ ...prev, description: e.target.value }));
-                if (errors.description) setErrors((prev) => ({ ...prev, description: undefined }));
-              }}
-              hasError={Boolean(errors.description)}
-              disabled={isSubmitting}
-            />
-          </FormField>
+            rows={5}
+            placeholder="Provide a detailed description of the problem..."
+            value={formData.description}
+            onChange={(e) => {
+              setFormData((prev) => ({ ...prev, description: e.target.value }));
+              if (errors.description) setErrors((prev) => ({ ...prev, description: undefined }));
+            }}
+            hasError={Boolean(errors.description)}
+            disabled={isSubmitting}
+          />
+        </FormField>
 
-          {/* Section 6: File Attachments */}
-          <FormField
-            id="ticket-attachments"
-            label="File Attachments (Optional)"
-          >
-            <FileAttachmentInput
-              files={formData.attachments}
-              onChange={(files) => setFormData((prev) => ({ ...prev, attachments: files }))}
-              disabled={isSubmitting}
-            />
-          </FormField>
+        {/* Section 6: File Attachments */}
+        <FormField
+          id="ticket-attachments"
+          label="File Attachments (Optional)"
+        >
+          <FileAttachmentInput
+            files={formData.attachments}
+            onChange={(files) => setFormData((prev) => ({ ...prev, attachments: files }))}
+            disabled={isSubmitting}
+          />
+        </FormField>
 
-          {/* Form Actions (Only Submit Ticket and Cancel) */}
-          <div className="pt-4 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-end gap-3">
-            <Button
-              variant="secondary"
-              type="button"
-              onClick={handleCancelClick}
-              disabled={isSubmitting}
-              className="w-full sm:w-auto"
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              type="submit"
-              isLoading={isSubmitting}
-              icon={Send}
-              className="w-full sm:w-auto"
-            >
-              Submit Ticket
-            </Button>
-          </div>
-        </form>
-      </Card>
+        {/* Form Actions */}
+        <div className="pt-5 border-t border-gray-200 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+          <Button
+            variant="secondary"
+            type="button"
+            onClick={handleCancelClick}
+            disabled={isSubmitting}
+            className="w-full sm:w-auto"
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            type="submit"
+            isLoading={isSubmitting}
+            icon={Send}
+            className="w-full sm:w-auto"
+          >
+            Submit Ticket
+          </Button>
+        </div>
+      </form>
 
       {/* Confirmation Modal for Cancel Action */}
       <Modal
