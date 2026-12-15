@@ -216,3 +216,16 @@ test('9. Custom slim rounded scrollbars use shared theme tokens across both Ligh
   assert.match(css, /\*::-webkit-scrollbar-thumb:hover\s*\{\s*background:\s*var\(--scrollbar-thumb-hover\);\s*\}/);
   assert.doesNotMatch(css, /html\.dark\s+::-webkit-scrollbar/, 'Scrollbars must be shared across both themes, not Dark Mode only');
 });
+
+test('10. StatusBadge renders clean enterprise dot + text indicators without pill backgrounds or borders', () => {
+  const src = readFile('src/components/ui/StatusBadge.jsx');
+
+  assert.doesNotMatch(src, /bg-(?:blue|amber|purple|orange|emerald|gray)-50\b/, 'Must not use colored pill backgrounds');
+  assert.doesNotMatch(src, /border-(?:blue|amber|purple|orange|emerald|gray)-200\b/, 'Must not use pill borders');
+  assert.match(src, /w-1\.5\s+h-1\.5\s+rounded-full/);
+  assert.match(src, /new:\s*\{/);
+  assert.match(src, /'in progress':\s*\{/);
+  assert.match(src, /'pending resolution':\s*\{/);
+  assert.match(src, /reopened:\s*\{/);
+  assert.match(src, /resolved:\s*\{/);
+});
