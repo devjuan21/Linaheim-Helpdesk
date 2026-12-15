@@ -10,6 +10,7 @@ import ProtectedRoute from './components/auth/ProtectedRoute';
 import { useAuth } from './context/useAuth';
 import LinaheimLogo from './components/ui/LinaheimLogo';
 import ErrorBoundary from './components/ui/ErrorBoundary';
+import FloatingHelpdeskAssistant from './components/assistant/FloatingHelpdeskAssistant';
 
 // Auth Views
 import Login from './pages/auth/Login';
@@ -232,6 +233,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </ErrorBoundary>
+            <FloatingHelpdeskAssistant />
           </BrowserRouter>
         </ToastProvider>
         </SidebarProvider>
