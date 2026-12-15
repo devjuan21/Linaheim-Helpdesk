@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Headset,
   Send,
   Plus,
   History,
@@ -14,6 +13,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
+import AssistantIcon from '../../components/assistant/AssistantIcon';
 import Button from '../../components/ui/Button';
 import { useAuth } from '../../context/useAuth';
 import { useHelpdesk } from '../../context/useHelpdesk';
@@ -385,8 +385,8 @@ export default function KnowledgeBase() {
             >
               <History className="w-4 h-4" />
             </button>
-            <div className="w-8 h-8 rounded-[6px] bg-[#f9fafb] text-[#ed1c24] border border-gray-200 flex items-center justify-center shrink-0">
-              <Headset className="w-4 h-4" aria-hidden="true" />
+            <div className="w-9 h-9 rounded-[6px] flex items-center justify-center shrink-0">
+              <AssistantIcon className="w-8 h-8" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">

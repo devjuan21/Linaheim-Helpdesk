@@ -89,3 +89,20 @@ test('4. FloatingHelpdeskAssistant reuses genuine kbAssistantService without har
   assert.match(src, /a\.status === 'published'/);
   assert.match(src, /data-testid="floating-assistant-suggestions"/);
 });
+
+test('5. AssistantIcon renders transparent navy+red headset-and-chat-bubble SVG consistently across the app', () => {
+  const iconSrc = readFile('src/components/assistant/AssistantIcon.jsx');
+  assert.match(iconSrc, /viewBox="0 0 64 64"/);
+  assert.match(iconSrc, /fill="none"/);
+  assert.match(iconSrc, /stroke="#ed1c24"/);
+  assert.match(iconSrc, /fill="#ed1c24"/);
+  assert.match(iconSrc, /dark:text-\[#cbd5e1\]/);
+
+  const assistantSrc = readFile('src/components/assistant/FloatingHelpdeskAssistant.jsx');
+  assert.match(assistantSrc, /import AssistantIcon from '\.\/AssistantIcon';/);
+  assert.equal((assistantSrc.match(/<AssistantIcon/g) || []).length, 3, 'Must appear in header, message avatar, and launcher');
+
+  const kbSrc = readFile('src/pages/end-user/KnowledgeBase.jsx');
+  assert.match(kbSrc, /import AssistantIcon from '\.\.\/\.\.\/components\/assistant\/AssistantIcon';/);
+  assert.match(kbSrc, /<AssistantIcon/);
+});

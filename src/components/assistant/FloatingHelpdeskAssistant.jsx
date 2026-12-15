@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  Headset,
   Send,
   Minus,
   X,
@@ -10,6 +9,7 @@ import {
   LifeBuoy,
   AlertCircle,
 } from 'lucide-react';
+import AssistantIcon from './AssistantIcon';
 import { useAuth } from '../../context/useAuth';
 import { useHelpdesk } from '../../context/useHelpdesk';
 import { useAssistant } from '../../context/AssistantContext';
@@ -377,12 +377,12 @@ export default function FloatingHelpdeskAssistant() {
         {/* Fixed Header (aligned with Topbar h-16) */}
         <header className="h-16 px-4 border-b border-gray-200 bg-white flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="relative w-8 h-8 rounded-full bg-[#ed1c24] text-[#ffffff] flex items-center justify-center shrink-0">
-                <Headset className="w-4 h-4" aria-hidden="true" />
+              <div className="relative w-9 h-9 rounded-full flex items-center justify-center shrink-0">
+                <AssistantIcon className="w-8 h-8" />
                 {kbStatus === 'ready' && (
                   <span
                     aria-hidden="true"
-                    className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white"
+                    className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#151922]"
                   />
                 )}
               </div>
@@ -440,12 +440,25 @@ export default function FloatingHelpdeskAssistant() {
                   className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
                 >
                   <div
-                    className={`max-w-[85%] px-3 py-2 text-[13px] leading-relaxed ${
-                      isUser
-                        ? 'bg-[#ed1c24] text-[#ffffff] rounded-2xl rounded-tr-sm'
-                        : 'bg-white border border-gray-200 text-gray-900 rounded-2xl rounded-tl-sm'
+                    className={`flex items-end gap-2 max-w-full ${
+                      isUser ? 'justify-end' : 'justify-start'
                     }`}
                   >
+                    {!isUser && (
+                      <div
+                        aria-hidden="true"
+                        className="w-6 h-6 flex items-center justify-center shrink-0 mb-0.5"
+                      >
+                        <AssistantIcon className="w-6 h-6" />
+                      </div>
+                    )}
+                    <div
+                      className={`max-w-[85%] px-3 py-2 text-[13px] leading-relaxed ${
+                        isUser
+                          ? 'bg-[#ed1c24] text-[#ffffff] rounded-2xl rounded-tr-sm'
+                          : 'bg-white border border-gray-200 text-gray-900 rounded-2xl rounded-tl-sm'
+                      }`}
+                    >
                     {!isUser && msg.structured ? (
                       <div className="space-y-2">
                         <p className="font-semibold text-gray-900 leading-snug">
@@ -511,10 +524,15 @@ export default function FloatingHelpdeskAssistant() {
                           </button>
                         </div>
                       )}
+                    </div>
                   </div>
 
                   {msg.createdAt && (
-                    <span className="text-[10px] text-gray-400 mt-1 px-1 tabular-nums">
+                    <span
+                      className={`text-[10px] text-gray-400 mt-1 tabular-nums ${
+                        isUser ? 'px-1' : 'pl-8 pr-1'
+                      }`}
+                    >
                       {formatMessageTime(msg.createdAt)}
                     </span>
                   )}
@@ -625,15 +643,15 @@ export default function FloatingHelpdeskAssistant() {
             aria-expanded={false}
             title="IT Helpdesk Assistant"
             data-testid="floating-assistant-launcher"
-            className="relative w-12 h-12 rounded-full bg-[#ed1c24] hover:bg-[#c1121f] text-[#ffffff] shadow-lg hover:shadow-xl flex items-center justify-center transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ed1c24] focus-visible:ring-offset-2"
+            className="relative w-12 h-12 rounded-full bg-white border border-gray-200 dark:border-[#363f54] hover:border-[#ed1c24]/50 shadow-lg hover:shadow-xl flex items-center justify-center transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ed1c24] focus-visible:ring-offset-2"
           >
-            <Headset className="w-5 h-5" aria-hidden="true" />
+            <AssistantIcon className="w-8 h-8" />
 
             {hasUnread && (
               <span
                 aria-label="Unread assistant reply"
                 data-testid="floating-assistant-unread"
-                className="absolute top-0 right-0 w-3 h-3 rounded-full bg-emerald-400 ring-2 ring-white"
+                className="absolute top-0 right-0 w-3 h-3 rounded-full bg-[#ed1c24] ring-2 ring-white dark:ring-[#151922]"
               />
             )}
           </button>
