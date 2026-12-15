@@ -257,3 +257,15 @@ test('13. Admin and Super Admin sidebars use the same Dark Mode-safe active nav 
     assert.doesNotMatch(src, /bg-\[#FFF1F2\]/);
   }
 });
+
+test('14. Floating toasts use solid opaque Dark Mode surfaces and readable close button', () => {
+  const css = readFile('src/index.css');
+  assert.ok(css.includes('html.dark .bg-\\[\\#e9f3e8\\] {\n  background-color: #16261a !important;'));
+  assert.ok(css.includes('html.dark .bg-\\[\\#f8e9e9\\],\nhtml.dark [data-toast-surface="brand"] {\n  background-color: #2a1719 !important;'));
+  assert.ok(css.includes('html.dark .bg-\\[\\#fcf9e9\\] {\n  background-color: #282214 !important;'));
+  assert.ok(css.includes('html.dark .bg-\\[\\#ecf0fc\\] {\n  background-color: #152033 !important;'));
+
+  const toastSrc = readFile('src/context/ToastContext.jsx');
+  assert.match(toastSrc, /data-toast-surface=/);
+  assert.doesNotMatch(toastSrc, /text-black\s+hover:text-gray-700/, 'Toast close button must stay visible in Dark Mode');
+});

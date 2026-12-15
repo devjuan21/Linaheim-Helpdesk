@@ -116,6 +116,7 @@ function ToastCard({ toast, onDismiss }) {
     <div
       role="status"
       aria-live="polite"
+      data-toast-surface={toast.type || 'info'}
       tabIndex={isClickable ? 0 : undefined}
       onClick={isClickable ? handleCardActivate : undefined}
       onKeyDown={
@@ -174,7 +175,7 @@ function ToastCard({ toast, onDismiss }) {
             e.stopPropagation();
             handleDismiss();
           }}
-          className="absolute top-3 right-3 text-black hover:text-gray-700 transition-colors p-1 cursor-pointer rounded shrink-0"
+          className="absolute top-3 right-3 text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-[#ffffff] transition-colors p-1 cursor-pointer rounded shrink-0"
           aria-label="Dismiss notification"
         >
           <X className="w-4 h-4 stroke-[2.5]" />

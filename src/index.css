@@ -454,9 +454,26 @@ html.dark .bg-rose-50\/40,
 html.dark .bg-\[\#fef2f2\],
 html.dark .bg-\[\#FEF2F2\]\/40,
 html.dark .bg-\[\#fef2f2\]\/45,
-html.dark .bg-\[\#fef2f2\]\/80,
-html.dark .bg-\[\#f8e9e9\] {
+html.dark .bg-\[\#fef2f2\]\/80 {
   background-color: rgba(237, 28, 36, 0.14) !important;
+}
+
+/* Solid opaque Dark Mode surfaces for floating toasts (prevent underlying content bleed-through) */
+html.dark .bg-\[\#e9f3e8\] {
+  background-color: #16261a !important;
+}
+
+html.dark .bg-\[\#f8e9e9\],
+html.dark [data-toast-surface="brand"] {
+  background-color: #2a1719 !important;
+}
+
+html.dark .bg-\[\#fcf9e9\] {
+  background-color: #282214 !important;
+}
+
+html.dark .bg-\[\#ecf0fc\] {
+  background-color: #152033 !important;
 }
 
 html.dark .bg-red-100,
@@ -480,8 +497,7 @@ html.dark .bg-blue-50,
 html.dark .bg-blue-50\/50,
 html.dark .bg-blue-50\/70,
 html.dark .bg-blue-50\/90,
-html.dark .bg-sky-50,
-html.dark .bg-\[\#ecf0fc\] {
+html.dark .bg-sky-50 {
   background-color: rgba(37, 99, 235, 0.16) !important;
 }
 
@@ -509,8 +525,7 @@ html.dark .bg-amber-50\/50,
 html.dark .bg-amber-50\/60,
 html.dark .bg-amber-50\/70,
 html.dark .bg-orange-50,
-html.dark .bg-orange-50\/80,
-html.dark .bg-\[\#fcf9e9\] {
+html.dark .bg-orange-50\/80 {
   background-color: rgba(217, 119, 6, 0.16) !important;
 }
 
@@ -555,8 +570,7 @@ html.dark .bg-emerald-50\/40,
 html.dark .bg-emerald-50\/70,
 html.dark .bg-emerald-50\/80,
 html.dark .bg-emerald-50\/90,
-html.dark .bg-green-50,
-html.dark .bg-\[\#e9f3e8\] {
+html.dark .bg-green-50 {
   background-color: rgba(22, 163, 74, 0.16) !important;
 }
 
