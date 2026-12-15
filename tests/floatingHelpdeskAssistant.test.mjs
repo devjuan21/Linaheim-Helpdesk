@@ -106,3 +106,14 @@ test('5. AssistantIcon renders transparent navy+red headset-and-chat-bubble SVG 
   assert.match(kbSrc, /import AssistantIcon from '\.\.\/\.\.\/components\/assistant\/AssistantIcon';/);
   assert.match(kbSrc, /<AssistantIcon/);
 });
+
+test('6. FloatingHelpdeskAssistant auto-closes and hides on dedicated IT Helpdesk Assistant routes', () => {
+  const src = readFile('src/components/assistant/FloatingHelpdeskAssistant.jsx');
+
+  assert.match(src, /DEDICATED_ASSISTANT_ROUTES\s*=\s*\[/);
+  assert.match(src, /'\/knowledge-base'/);
+  assert.match(src, /'\/troubleshooting'/);
+  assert.match(src, /'\/it-support\/knowledge-base'/);
+  assert.match(src, /isAuthenticated && activeUserId && !isAuthPage && !isDedicatedAssistantPage/);
+  assert.match(src, /if \(isDedicatedAssistantPage && isOpen\)\s*\{\s*closeAssistant\(\);\s*\}/);
+});

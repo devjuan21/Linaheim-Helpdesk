@@ -22,6 +22,11 @@ import {
 } from '../../services/kbAssistantService';
 
 const PUBLIC_AUTH_ROUTES = ['/login', '/forgot-password', '/set-new-password'];
+const DEDICATED_ASSISTANT_ROUTES = [
+  '/knowledge-base',
+  '/troubleshooting',
+  '/it-support/knowledge-base',
+];
 
 const WELCOME_MESSAGE =
   "Hello! I'm Linaheim's IT Helpdesk Assistant. Ask me a question and I'll search our published Knowledge Base to help you.";
@@ -70,7 +75,12 @@ export default function FloatingHelpdeskAssistant() {
   const activeRole = role || profile?.role || 'end_user';
 
   const isAuthPage = PUBLIC_AUTH_ROUTES.some((p) => location.pathname.startsWith(p));
-  const shouldRender = Boolean(isAuthenticated && activeUserId && !isAuthPage);
+  const isDedicatedAssistantPage = DEDICATED_ASSISTANT_ROUTES.some(
+    (route) => location.pathname === route || location.pathname.startsWith(`${route}/`)
+  );
+  const shouldRender = Boolean(
+    isAuthenticated && activeUserId && !isAuthPage && !isDedicatedAssistantPage
+  );
 
   // Shared layout-aware visibility states: 'closed' | 'minimized' | 'open'
   const {
@@ -104,6 +114,14 @@ export default function FloatingHelpdeskAssistant() {
   useEffect(() => {
     panelStateRef.current = panelState;
   }, [panelState]);
+
+  // Auto-close the docked side panel whenever navigating to the dedicated Helpdesk Assistant tab
+  // (including browser back/forward), without clearing saved conversation history.
+  useEffect(() => {
+    if (isDedicatedAssistantPage && isOpen) {
+      closeAssistant();
+    }
+  }, [isDedicatedAssistantPage, isOpen, closeAssistant]);
 
   // Load user-scoped conversation history when authenticated user changes
   useEffect(() => {
