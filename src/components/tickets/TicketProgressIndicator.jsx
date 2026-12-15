@@ -33,6 +33,11 @@ export default function TicketProgressIndicator({ status }) {
   };
 
   const currentIdx = isReopened ? 1 : getStageIndex(normalizedStatus);
+  const edgeInsetPercent = stages.length > 0 ? (1 / (2 * stages.length)) * 100 : 0;
+  const progressPercent =
+    stages.length > 1
+      ? (Math.min(Math.max(currentIdx, 0), stages.length - 1) / (stages.length - 1)) * 100
+      : 0;
 
   return (
     <div className="bg-white border border-gray-200 rounded-[8px] p-4 sm:p-5 shadow-xs space-y-4">
@@ -53,31 +58,35 @@ export default function TicketProgressIndicator({ status }) {
       </div>
 
       {/* Responsive Progress Stepper */}
-      <div className="relative pt-2">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-0 relative z-10">
-          {stages.map((stage, idx) => {
-            const isCompleted = !isReopened && idx < currentIdx;
-            const isCurrent = !isReopened && idx === currentIdx;
-            const lineSpanClass =
-              idx === 0
-                ? 'left-4 right-0'
-                : idx === stages.length - 1
-                ? 'left-0 right-4'
-                : 'inset-x-0';
+      <div className="pt-2">
+        <div className="relative">
+          {/* Neutral background track spanning from first circle center to last circle center */}
+          <div
+            aria-hidden="true"
+            className="hidden sm:block absolute top-4 -translate-y-1/2 h-0.5 bg-gray-200 dark:bg-[#2a3142] rounded-full pointer-events-none z-0"
+            style={{ left: `${edgeInsetPercent}%`, right: `${edgeInsetPercent}%` }}
+            data-testid="lifecycle-progress-track"
+          >
+            {/* Dynamic Linaheim-red active progress line ending at the active stage center */}
+            <div
+              className="h-full bg-[#ed1c24] rounded-full transition-[width] duration-500 ease-out motion-reduce:transition-none"
+              style={{ width: `${progressPercent}%` }}
+              data-testid="lifecycle-progress-fill"
+            />
+          </div>
 
-            return (
-              <div
-                key={stage.key}
-                className="flex flex-col items-center text-center p-2 sm:py-1 sm:px-0 rounded-lg max-sm:bg-gray-50 sm:bg-transparent"
-              >
-                <div className="relative w-full flex items-center justify-center mb-2">
-                  {/* Continuous Linaheim-red line anchored at exact 50% vertical center of the indicator */}
-                  <span
-                    aria-hidden="true"
-                    className={`hidden sm:block absolute top-1/2 -translate-y-1/2 h-0.5 bg-[#ed1c24] pointer-events-none ${lineSpanClass}`}
-                  />
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-0 relative z-10">
+            {stages.map((stage, idx) => {
+              const isCompleted = !isReopened && idx < currentIdx;
+              const isCurrent = !isReopened && idx === currentIdx;
+
+              return (
+                <div
+                  key={stage.key}
+                  className="flex flex-col items-center text-center p-2 sm:p-0 rounded-lg max-sm:bg-gray-50 sm:bg-transparent"
+                >
                   <div
-                    className={`relative z-10 w-8 h-8 rounded-full flex items-center justify-center font-semibold text-xs border transition-colors ${
+                    className={`relative z-10 w-8 h-8 rounded-full flex items-center justify-center font-semibold text-xs border transition-colors mb-2 ${
                       isCurrent
                         ? 'bg-[#ed1c24] text-white border-[#ed1c24] shadow-xs ring-4 ring-red-100 dark:ring-[#ed1c24]/25'
                         : isCompleted
@@ -93,22 +102,22 @@ export default function TicketProgressIndicator({ status }) {
                       <Circle className="w-3.5 h-3.5" />
                     )}
                   </div>
-                </div>
 
-                <span
-                  className={`text-xs font-medium sm:px-2 ${
-                    isCurrent
-                      ? 'text-gray-900 font-bold'
-                      : isCompleted
-                      ? 'text-gray-700 font-medium'
-                      : 'text-gray-400 dark:text-[#94a3b8]'
-                  }`}
-                >
-                  {stage.label}
-                </span>
-              </div>
-            );
-          })}
+                  <span
+                    className={`text-xs font-medium sm:px-2 ${
+                      isCurrent
+                        ? 'text-gray-900 font-bold'
+                        : isCompleted
+                        ? 'text-gray-700 font-medium'
+                        : 'text-gray-400 dark:text-[#94a3b8]'
+                    }`}
+                  >
+                    {stage.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
 

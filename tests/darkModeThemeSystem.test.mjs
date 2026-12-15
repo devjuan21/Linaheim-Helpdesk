@@ -188,12 +188,16 @@ test('7. Every base light-mode background class used in src/ (dropzones, selecte
   assert.deepEqual(missing, [], `Base light-mode backgrounds missing Dark Mode overrides: ${missing.join(', ')}`);
 });
 
-test('8. TicketProgressIndicator keeps transparent desktop stage items, centered #ed1c24 line, and crisp white active dot', () => {
+test('8. TicketProgressIndicator renders a neutral gray track with dynamic step-based #ed1c24 progress fill', () => {
   const src = readFile('src/components/tickets/TicketProgressIndicator.jsx');
   const css = readFile('src/index.css');
 
   assert.match(src, /max-sm:bg-gray-50\s+sm:bg-transparent/);
-  assert.match(src, /top-1\/2\s+-translate-y-1\/2\s+h-0\.5\s+bg-\[#ed1c24\]/, 'Progress line must be centered on the indicator axis in Linaheim red');
+  assert.match(src, /edgeInsetPercent\s*=\s*stages\.length\s*>\s*0\s*\?\s*\(1\s*\/\s*\(2\s*\*\s*stages\.length\)\)\s*\*\s*100\s*:\s*0/);
+  assert.match(src, /data-testid="lifecycle-progress-track"/);
+  assert.match(src, /bg-gray-200\s+dark:bg-\[#2a3142\]/);
+  assert.match(src, /data-testid="lifecycle-progress-fill"/);
+  assert.match(src, /bg-\[#ed1c24\].*transition-\[width\]/);
   assert.match(src, /bg-\[#ffffff\]/, 'Active stage center dot must stay crisp white in Dark Mode');
   assert.match(src, /dark:ring-\[#ed1c24\]\/25/);
   assert.match(css, /html\.dark\s+\.sm\\:bg-transparent\s*\{\s*background-color:\s*transparent\s*!important;\s*\}/);
