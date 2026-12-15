@@ -133,8 +133,9 @@ button,
 }
 
 .layout-transition-padding {
-  transition: padding-left 350ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: padding-left;
+  transition: padding-left 350ms cubic-bezier(0.22, 1, 0.36, 1),
+              padding-right 350ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: padding-left, padding-right;
 }
 
 .sidebar-label-transition {

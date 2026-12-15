@@ -4,6 +4,7 @@ import { AuthProvider, getRoleHomePath } from './context/AuthContext';
 import { HelpdeskProvider } from './context/HelpdeskContext';
 import { useHelpdesk } from './context/useHelpdesk';
 import { SidebarProvider } from './context/SidebarContext';
+import { AssistantProvider } from './context/AssistantContext';
 import { ToastProvider } from './context/ToastContext';
 import { ThemeProvider } from './context/ThemeContext';
 import ProtectedRoute from './components/auth/ProtectedRoute';
@@ -98,6 +99,7 @@ export default function App() {
     <AuthProvider>
       <HelpdeskProvider>
         <SidebarProvider>
+        <AssistantProvider>
         <ToastProvider>
           <BrowserRouter>
             <HelpdeskRouterBridge />
@@ -236,6 +238,7 @@ export default function App() {
             <FloatingHelpdeskAssistant />
           </BrowserRouter>
         </ToastProvider>
+        </AssistantProvider>
         </SidebarProvider>
       </HelpdeskProvider>
     </AuthProvider>

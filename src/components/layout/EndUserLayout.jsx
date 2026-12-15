@@ -3,6 +3,7 @@ import { Outlet, useNavigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
 import { useSidebar } from '../../context/SidebarContext';
+import { useAssistant } from '../../context/AssistantContext';
 import { useHelpdesk } from '../../context/useHelpdesk';
 import { useAuth } from '../../context/useAuth';
 import { getNotificationTicketsListPath } from '../../services/notificationService';
@@ -11,6 +12,7 @@ import TicketDetailDrawer from '../tickets/TicketDetailDrawer';
 export default function EndUserLayout() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const { isCollapsed } = useSidebar();
+  const { isOpen: isAssistantOpen } = useAssistant();
   const navigate = useNavigate();
   const { role } = useAuth();
   const { activeDrawerTicketId, closeTicketDrawer, refreshUserTickets } = useHelpdesk();
@@ -43,6 +45,8 @@ export default function EndUserLayout() {
       <div
         className={`${
           isCollapsed ? 'lg:pl-20' : 'lg:pl-64'
+        } ${
+          isAssistantOpen ? 'xl:pr-[380px]' : ''
         } flex flex-col flex-1 min-w-0 layout-transition-padding`}
       >
         <Topbar onOpenMobileSidebar={() => setMobileSidebarOpen(true)} />

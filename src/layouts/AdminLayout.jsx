@@ -3,10 +3,12 @@ import { Outlet } from 'react-router-dom';
 import AdminSidebar from './AdminSidebar';
 import Topbar from '../components/layout/Topbar';
 import { useSidebar } from '../context/SidebarContext';
+import { useAssistant } from '../context/AssistantContext';
 
 export default function AdminLayout() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const { isCollapsed } = useSidebar();
+  const { isOpen: isAssistantOpen } = useAssistant();
 
   return (
     <div className="min-h-screen bg-[#f9fafb] flex flex-col antialiased">
@@ -27,6 +29,8 @@ export default function AdminLayout() {
       <div
         className={`${
           isCollapsed ? 'lg:pl-20' : 'lg:pl-64'
+        } ${
+          isAssistantOpen ? 'xl:pr-[380px]' : ''
         } flex flex-col flex-1 min-w-0 layout-transition-padding`}
       >
         <Topbar onOpenMobileSidebar={() => setMobileSidebarOpen(true)} />

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
 import { useHelpdesk } from '../../context/useHelpdesk';
+import { useAssistant } from '../../context/AssistantContext';
 import {
   fetchPublishedAssistantArticles,
   askHelpdeskAssistant,
@@ -71,8 +72,15 @@ export default function FloatingHelpdeskAssistant() {
   const isAuthPage = PUBLIC_AUTH_ROUTES.some((p) => location.pathname.startsWith(p));
   const shouldRender = Boolean(isAuthenticated && activeUserId && !isAuthPage);
 
-  // Widget visibility states: 'closed' | 'minimized' | 'open'
-  const [panelState, setPanelState] = useState('closed');
+  // Shared layout-aware visibility states: 'closed' | 'minimized' | 'open'
+  const {
+    panelState,
+    setPanelState,
+    isOpen,
+    minimizeAssistant,
+    closeAssistant,
+    toggleAssistant,
+  } = useAssistant();
   const [hasUnread, setHasUnread] = useState(false);
 
   // Genuine published KB articles state
@@ -186,31 +194,25 @@ export default function FloatingHelpdeskAssistant() {
 
   // Escape key closes/minimizes open chat cleanly
   useEffect(() => {
-    if (panelState !== 'open') return undefined;
+    if (!isOpen) return undefined;
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
-        setPanelState('minimized');
+        minimizeAssistant();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [panelState]);
+  }, [isOpen, minimizeAssistant]);
 
   const handleToggleLauncher = useCallback(() => {
-    setPanelState((prev) => {
-      if (prev === 'open') return 'minimized';
+    if (!isOpen) {
       setHasUnread(false);
-      return 'open';
-    });
-  }, []);
+    }
+    toggleAssistant();
+  }, [isOpen, toggleAssistant]);
 
-  const handleMinimize = useCallback(() => {
-    setPanelState('minimized');
-  }, []);
-
-  const handleClose = useCallback(() => {
-    setPanelState('closed');
-  }, []);
+  const handleMinimize = minimizeAssistant;
+  const handleClose = closeAssistant;
 
   const handleResetConversation = useCallback(() => {
     if (!activeUserId || isSendingRef.current) return;
@@ -339,8 +341,6 @@ export default function FloatingHelpdeskAssistant() {
 
   if (!shouldRender) return null;
 
-  const isOpen = panelState === 'open';
-
   const statusLine =
     kbStatus === 'loading'
       ? 'Connecting to Knowledge Base…'
@@ -352,16 +352,30 @@ export default function FloatingHelpdeskAssistant() {
 
   return (
     <>
-      {/* Messenger-Style Floating Chat Window */}
+      {/* Temporary overlay backdrop on Tablet & Mobile only (Desktop xl+ is docked side-by-side) */}
       {isOpen && (
-        <section
-          role="dialog"
-          aria-label="IT Helpdesk Assistant"
-          data-testid="floating-assistant-window"
-          className="fixed inset-0 sm:inset-auto sm:bottom-20 sm:right-5 z-50 sm:z-40 w-full sm:w-[380px] h-[100dvh] sm:h-[540px] sm:max-h-[calc(100vh-6.5rem)] bg-white sm:rounded-t-xl sm:rounded-b-lg sm:border border-gray-200 shadow-2xl flex flex-col overflow-hidden"
-        >
-          {/* Fixed Header */}
-          <header className="px-3.5 py-3 border-b border-gray-200 bg-white flex items-center justify-between gap-2 shrink-0">
+        <div
+          aria-hidden="true"
+          onClick={handleMinimize}
+          className="fixed inset-0 bg-black/40 z-40 xl:hidden"
+        />
+      )}
+
+      {/* Docked Right-Side Assistant Panel (Desktop side-by-side / Tablet overlay / Mobile full-screen) */}
+      <aside
+        role="complementary"
+        aria-label="IT Helpdesk Assistant"
+        aria-hidden={!isOpen}
+        data-testid="floating-assistant-window"
+        data-state={panelState}
+        className={`fixed inset-y-0 right-0 z-50 xl:z-30 w-full sm:w-[380px] h-[100dvh] bg-white border-l border-gray-200 xl:shadow-none shadow-2xl flex flex-col overflow-hidden transition-[transform,visibility] duration-[350ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          isOpen
+            ? 'translate-x-0 visible'
+            : 'translate-x-full invisible pointer-events-none'
+        }`}
+      >
+        {/* Fixed Header (aligned with Topbar h-16) */}
+        <header className="h-16 px-4 border-b border-gray-200 bg-white flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="relative w-8 h-8 rounded-full bg-[#ed1c24] text-[#ffffff] flex items-center justify-center shrink-0">
                 <Headset className="w-4 h-4" aria-hidden="true" />
@@ -591,45 +605,40 @@ export default function FloatingHelpdeskAssistant() {
               <Send className="w-4 h-4" aria-hidden="true" />
             </button>
           </form>
-        </section>
-      )}
+      </aside>
 
-      {/* Floating Launcher Button (Fixed Bottom-Right) */}
-      <div className="fixed bottom-5 right-5 z-40 group">
-        {/* Hover Tooltip */}
-        {!isOpen && (
+      {/* Floating Launcher Button (visible when closed/minimized so it never overlaps the composer) */}
+      {!isOpen && (
+        <div className="fixed bottom-5 right-5 z-40 group">
+          {/* Hover Tooltip */}
           <span
             role="tooltip"
             className="hidden sm:block pointer-events-none absolute right-14 top-1/2 -translate-y-1/2 whitespace-nowrap px-2.5 py-1 rounded-[6px] bg-gray-900 text-[#ffffff] text-xs font-medium shadow-md opacity-0 translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 group-focus-within:opacity-100 group-focus-within:translate-x-0 transition-all duration-150"
           >
             IT Helpdesk Assistant
           </span>
-        )}
 
-        <button
-          type="button"
-          onClick={handleToggleLauncher}
-          aria-label={isOpen ? 'Minimize IT Helpdesk Assistant' : 'Open IT Helpdesk Assistant'}
-          aria-expanded={isOpen}
-          title="IT Helpdesk Assistant"
-          data-testid="floating-assistant-launcher"
-          className="relative w-12 h-12 rounded-full bg-[#ed1c24] hover:bg-[#c1121f] text-[#ffffff] shadow-lg hover:shadow-xl flex items-center justify-center transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ed1c24] focus-visible:ring-offset-2"
-        >
-          {isOpen ? (
-            <X className="w-5 h-5" aria-hidden="true" />
-          ) : (
+          <button
+            type="button"
+            onClick={handleToggleLauncher}
+            aria-label="Open IT Helpdesk Assistant"
+            aria-expanded={false}
+            title="IT Helpdesk Assistant"
+            data-testid="floating-assistant-launcher"
+            className="relative w-12 h-12 rounded-full bg-[#ed1c24] hover:bg-[#c1121f] text-[#ffffff] shadow-lg hover:shadow-xl flex items-center justify-center transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ed1c24] focus-visible:ring-offset-2"
+          >
             <Headset className="w-5 h-5" aria-hidden="true" />
-          )}
 
-          {hasUnread && !isOpen && (
-            <span
-              aria-label="Unread assistant reply"
-              data-testid="floating-assistant-unread"
-              className="absolute top-0 right-0 w-3 h-3 rounded-full bg-emerald-400 ring-2 ring-white"
-            />
-          )}
-        </button>
-      </div>
+            {hasUnread && (
+              <span
+                aria-label="Unread assistant reply"
+                data-testid="floating-assistant-unread"
+                className="absolute top-0 right-0 w-3 h-3 rounded-full bg-emerald-400 ring-2 ring-white"
+              />
+            )}
+          </button>
+        </div>
+      )}
     </>
   );
 }

@@ -14,13 +14,15 @@ function readFile(relPath) {
   return fs.readFileSync(fullPath, 'utf8');
 }
 
-test('1. FloatingHelpdeskAssistant is mounted globally inside BrowserRouter across all authorized roles', () => {
+test('1. FloatingHelpdeskAssistant and AssistantProvider are mounted globally across all authorized roles', () => {
   const appSrc = readFile('src/App.jsx');
+  assert.match(appSrc, /import\s+\{\s*AssistantProvider\s*\}\s+from\s+'\.\/context\/AssistantContext';/);
+  assert.match(appSrc, /<AssistantProvider>/);
   assert.match(appSrc, /import\s+FloatingHelpdeskAssistant\s+from\s+'\.\/components\/assistant\/FloatingHelpdeskAssistant';/);
   assert.match(appSrc, /<FloatingHelpdeskAssistant\s*\/>/);
 });
 
-test('2. FloatingHelpdeskAssistant implements Messenger-style launcher, window, header controls, and composer', () => {
+test('2. FloatingHelpdeskAssistant renders docked right-side workspace on desktop, overlay on tablet, full-screen on mobile', () => {
   const src = readFile('src/components/assistant/FloatingHelpdeskAssistant.jsx');
 
   // Floating bottom-right launcher + tooltip + Linaheim red branding
@@ -29,13 +31,19 @@ test('2. FloatingHelpdeskAssistant implements Messenger-style launcher, window, 
   assert.match(src, /bg-\[#ed1c24\]/);
   assert.match(src, /role="tooltip"/);
 
-  // Floating Messenger window with desktop sizing & mobile full-screen sheet + safe-area
+  // Docked right-side panel with 380px desktop width, full height, slide-in transition & safe-area
   assert.match(src, /data-testid="floating-assistant-window"/);
-  assert.match(src, /sm:w-\[380px\]/);
-  assert.match(src, /sm:h-\[540px\]/);
+  assert.match(src, /role="complementary"/);
+  assert.match(src, /fixed\s+inset-y-0\s+right-0/);
+  assert.match(src, /w-full\s+sm:w-\[380px\]/);
+  assert.match(src, /h-\[100dvh\]/);
+  assert.match(src, /xl:shadow-none/);
+  assert.match(src, /translate-x-0/);
+  assert.match(src, /translate-x-full/);
   assert.match(src, /safe-area-inset-bottom/);
 
-  // Header controls: title, minimize, close
+  // Header controls: title, aligned h-16, minimize, close
+  assert.match(src, /h-16/);
   assert.match(src, /IT Helpdesk Assistant/);
   assert.match(src, /data-testid="floating-assistant-minimize"/);
   assert.match(src, /data-testid="floating-assistant-close"/);
@@ -46,7 +54,25 @@ test('2. FloatingHelpdeskAssistant implements Messenger-style launcher, window, 
   assert.match(src, /isSendingRef/);
 });
 
-test('3. FloatingHelpdeskAssistant reuses genuine kbAssistantService without hardcoded KB answers', () => {
+test('3. All 4 role layouts reserve 380px on desktop (xl:pr-[380px]) when the assistant is open', () => {
+  const layouts = [
+    'src/components/layout/EndUserLayout.jsx',
+    'src/layouts/AdminLayout.jsx',
+    'src/layouts/ITSupportLayout.jsx',
+    'src/layouts/SuperAdminLayout.jsx',
+  ];
+
+  for (const rel of layouts) {
+    const src = readFile(rel);
+    assert.match(src, /useAssistant/, `${rel} must subscribe to AssistantContext`);
+    assert.match(src, /xl:pr-\[380px\]/, `${rel} must shift main content beside the 380px docked assistant on desktop`);
+  }
+
+  const css = readFile('src/index.css');
+  assert.match(css, /\.layout-transition-padding\s*\{[\s\S]*?padding-right\s+350ms/);
+});
+
+test('4. FloatingHelpdeskAssistant reuses genuine kbAssistantService without hardcoded KB answers', () => {
   const src = readFile('src/components/assistant/FloatingHelpdeskAssistant.jsx');
 
   assert.match(src, /fetchPublishedAssistantArticles/);
