@@ -684,32 +684,31 @@ html.dark svg rect[fill="#F1F5F9"] {
   fill: #1f2636 !important;
 }
 
-/* Consistent Slim Rounded Custom Scrollbars (Light & Dark Modes) */
-*::-webkit-scrollbar {
-  width: 8px;
+/* Hide vertical scrollbars globally while preserving scrolling & slim horizontal table scrollbars */
+*:not(textarea):not(select)::-webkit-scrollbar {
+  width: 0;
   height: 8px;
 }
 
-*::-webkit-scrollbar-track {
+*:not(textarea):not(select)::-webkit-scrollbar-track {
   background: var(--scrollbar-track);
 }
 
-*::-webkit-scrollbar-thumb {
+*:not(textarea):not(select)::-webkit-scrollbar-thumb {
   background: var(--scrollbar-thumb);
   border-radius: 4px;
 }
 
-*::-webkit-scrollbar-thumb:hover {
+*:not(textarea):not(select)::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-thumb-hover);
 }
 
-*::-webkit-scrollbar-corner {
-  background: var(--scrollbar-track);
+*:not(textarea):not(select)::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 @supports not selector(::-webkit-scrollbar) {
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  *:not(textarea):not(select) {
+    scrollbar-width: none;
   }
 }

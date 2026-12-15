@@ -202,7 +202,7 @@ test('8. TicketProgressIndicator renders a neutral gray track with dynamic step-
   assert.match(css, /html\.dark\s+\.sm\\:bg-transparent\s*\{\s*background-color:\s*transparent\s*!important;\s*\}/);
 });
 
-test('9. Custom slim rounded scrollbars use shared theme tokens across both Light Mode and Dark Mode', () => {
+test('9. Global CSS hides vertical scrollbars while preserving scrolling and slim horizontal table scrollbars', () => {
   const css = readFile('src/index.css');
 
   assert.match(css, /--scrollbar-track:\s*#f3f4f6;/);
@@ -211,9 +211,8 @@ test('9. Custom slim rounded scrollbars use shared theme tokens across both Ligh
   assert.match(css, /--scrollbar-track:\s*#0d1017;/);
   assert.match(css, /--scrollbar-thumb:\s*#2a3142;/);
   assert.match(css, /--scrollbar-thumb-hover:\s*#3b455e;/);
-  assert.match(css, /\*::-webkit-scrollbar\s*\{[\s\S]*?width:\s*8px;[\s\S]*?height:\s*8px;/);
-  assert.match(css, /\*::-webkit-scrollbar-thumb\s*\{[\s\S]*?background:\s*var\(--scrollbar-thumb\);[\s\S]*?border-radius:\s*4px;/);
-  assert.match(css, /\*::-webkit-scrollbar-thumb:hover\s*\{\s*background:\s*var\(--scrollbar-thumb-hover\);\s*\}/);
+  assert.match(css, /\*:not\(textarea\):not\(select\)::-webkit-scrollbar\s*\{[\s\S]*?width:\s*0;[\s\S]*?height:\s*8px;/);
+  assert.match(css, /scrollbar-width:\s*none;/);
   assert.doesNotMatch(css, /html\.dark\s+::-webkit-scrollbar/, 'Scrollbars must be shared across both themes, not Dark Mode only');
 });
 
