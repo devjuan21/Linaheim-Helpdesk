@@ -230,3 +230,14 @@ test('10. StatusBadge renders minimal semantic icon + neutral text indicators wi
   assert.match(src, /icon:\s*RotateCw/);
   assert.match(src, /icon:\s*Check/);
 });
+
+test('11. PriorityBadge renders solid rounded badges with crisp white text matching the reference design', () => {
+  const src = readFile('src/components/ui/PriorityBadge.jsx');
+
+  assert.match(src, /text-\[#ffffff\]/);
+  assert.match(src, /bg-\[#f40e3d\]/);
+  assert.match(src, /bg-\[#f47c20\]/);
+  assert.match(src, /bg-\[#007fd0\]/);
+  assert.match(src, /bg-\[#9ca3af\]/);
+  assert.doesNotMatch(src, /rounded-full/, 'Priority badges must be solid rounded rectangles without dots');
+});
