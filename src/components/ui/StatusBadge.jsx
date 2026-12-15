@@ -1,53 +1,69 @@
 import React from 'react';
+import { Plus, Clock, Hourglass, RotateCw, Check, Minus } from 'lucide-react';
 
 const STATUS_STYLES = {
   new: {
-    dot: 'bg-blue-600 dark:bg-blue-400',
-    text: 'text-blue-700 dark:text-blue-300',
+    icon: Plus,
+    circle: 'bg-blue-500',
+    strokeWidth: 3,
   },
   'in progress': {
-    dot: 'bg-amber-500 dark:bg-amber-400',
-    text: 'text-amber-700 dark:text-amber-300',
+    icon: Clock,
+    circle: 'bg-amber-500',
+    strokeWidth: 2.5,
   },
   pending: {
-    dot: 'bg-purple-600 dark:bg-purple-400',
-    text: 'text-purple-700 dark:text-purple-300',
+    icon: Hourglass,
+    circle: 'bg-purple-500',
+    strokeWidth: 2.5,
   },
   'pending resolution': {
-    dot: 'bg-purple-600 dark:bg-purple-400',
-    text: 'text-purple-700 dark:text-purple-300',
+    icon: Hourglass,
+    circle: 'bg-purple-500',
+    strokeWidth: 2.5,
   },
   reopened: {
-    dot: 'bg-orange-500 dark:bg-orange-400',
-    text: 'text-orange-700 dark:text-orange-300',
+    icon: RotateCw,
+    circle: 'bg-orange-500',
+    strokeWidth: 2.75,
   },
   resolved: {
-    dot: 'bg-emerald-600 dark:bg-emerald-400',
-    text: 'text-emerald-700 dark:text-emerald-300',
+    icon: Check,
+    circle: 'bg-emerald-500',
+    strokeWidth: 3,
   },
   closed: {
-    dot: 'bg-emerald-600 dark:bg-emerald-400',
-    text: 'text-emerald-700 dark:text-emerald-300',
+    icon: Check,
+    circle: 'bg-emerald-500',
+    strokeWidth: 3,
   },
 };
 
 const DEFAULT_STYLE = {
-  dot: 'bg-gray-400 dark:bg-gray-500',
-  text: 'text-gray-700 dark:text-gray-300',
+  icon: Minus,
+  circle: 'bg-gray-400 dark:bg-gray-500',
+  strokeWidth: 2.75,
 };
 
 export default function StatusBadge({ status, className = '' }) {
   const normalized = status ? status.toLowerCase().trim() : 'new';
   const current = STATUS_STYLES[normalized] || DEFAULT_STYLE;
+  const Icon = current.icon;
 
   return (
     <span
-      className={`inline-flex items-center gap-2 text-[13px] font-medium leading-none whitespace-nowrap shrink-0 ${current.text} ${className}`}
+      className={`inline-flex items-center gap-2 text-[13px] font-medium leading-none text-gray-700 dark:text-gray-200 whitespace-nowrap shrink-0 ${className}`}
     >
       <span
-        className={`w-1.5 h-1.5 rounded-full shrink-0 ${current.dot}`}
+        className={`w-4 h-4 rounded-full inline-flex items-center justify-center shrink-0 ${current.circle}`}
         aria-hidden="true"
-      />
+      >
+        <Icon
+          className="w-2.5 h-2.5 text-[#ffffff]"
+          strokeWidth={current.strokeWidth}
+          aria-hidden="true"
+        />
+      </span>
       <span>{status || 'Unknown'}</span>
     </span>
   );

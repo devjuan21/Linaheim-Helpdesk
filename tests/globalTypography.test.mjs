@@ -27,5 +27,5 @@ test('Global Typography & Design System: Inter font and enterprise radii are con
 
   const statusBadgeSrc = fs.readFileSync(path.join(projectRoot, 'src/components/ui/StatusBadge.jsx'), 'utf8');
   assert.match(statusBadgeSrc, /rounded-full/);
-  assert.match(statusBadgeSrc, /w-1\.5 h-1\.5/);
+  assert.match(statusBadgeSrc, /w-4 h-4/);
 });

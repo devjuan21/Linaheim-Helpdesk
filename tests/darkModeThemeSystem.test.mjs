@@ -217,15 +217,16 @@ test('9. Custom slim rounded scrollbars use shared theme tokens across both Ligh
   assert.doesNotMatch(css, /html\.dark\s+::-webkit-scrollbar/, 'Scrollbars must be shared across both themes, not Dark Mode only');
 });
 
-test('10. StatusBadge renders clean enterprise dot + text indicators without pill backgrounds or borders', () => {
+test('10. StatusBadge renders minimal semantic icon + neutral text indicators without pill backgrounds or borders', () => {
   const src = readFile('src/components/ui/StatusBadge.jsx');
 
   assert.doesNotMatch(src, /bg-(?:blue|amber|purple|orange|emerald|gray)-50\b/, 'Must not use colored pill backgrounds');
   assert.doesNotMatch(src, /border-(?:blue|amber|purple|orange|emerald|gray)-200\b/, 'Must not use pill borders');
-  assert.match(src, /w-1\.5\s+h-1\.5\s+rounded-full/);
-  assert.match(src, /new:\s*\{/);
-  assert.match(src, /'in progress':\s*\{/);
-  assert.match(src, /'pending resolution':\s*\{/);
-  assert.match(src, /reopened:\s*\{/);
-  assert.match(src, /resolved:\s*\{/);
+  assert.match(src, /w-4\s+h-4\s+rounded-full/);
+  assert.match(src, /text-gray-700\s+dark:text-gray-200/);
+  assert.match(src, /icon:\s*Plus/);
+  assert.match(src, /icon:\s*Clock/);
+  assert.match(src, /icon:\s*Hourglass/);
+  assert.match(src, /icon:\s*RotateCw/);
+  assert.match(src, /icon:\s*Check/);
 });
