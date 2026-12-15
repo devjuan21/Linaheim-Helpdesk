@@ -23,6 +23,9 @@
   --radius-control: 6px;
   --radius-badge: 4px;
   --control-height: 38px;
+  --scrollbar-track: #f3f4f6;
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-thumb-hover: #94a3b8;
 }
 
 html,
@@ -237,6 +240,9 @@ html.dark {
   --dark-surface-hover-strong: #273044;
   --dark-surface-active: #2b354b;
   --dark-border-hover: #424e68;
+  --scrollbar-track: #0d1017;
+  --scrollbar-thumb: #2a3142;
+  --scrollbar-thumb-hover: #3b455e;
 }
 
 html.dark,
@@ -663,21 +669,32 @@ html.dark svg rect[fill="#F1F5F9"] {
   fill: #1f2636 !important;
 }
 
-/* Subtle Dark Scrollbars */
-html.dark ::-webkit-scrollbar {
+/* Consistent Slim Rounded Custom Scrollbars (Light & Dark Modes) */
+*::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
-html.dark ::-webkit-scrollbar-track {
-  background: #0d1017;
+*::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
 }
 
-html.dark ::-webkit-scrollbar-thumb {
-  background: #2a3142;
+*::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
   border-radius: 4px;
 }
 
-html.dark ::-webkit-scrollbar-thumb:hover {
-  background: #3b455e;
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+*::-webkit-scrollbar-corner {
+  background: var(--scrollbar-track);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
 }
