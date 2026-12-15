@@ -241,3 +241,11 @@ test('11. PriorityBadge renders solid rounded badges with crisp white text match
   assert.match(src, /bg-\[#9ca3af\]/);
   assert.doesNotMatch(src, /rounded-full/, 'Priority badges must be solid rounded rectangles without dots');
 });
+
+test('12. Dark Mode divide-gray rules use Tailwind v4 :not(:last-child) selector so first row dividers match', () => {
+  const css = readFile('src/index.css');
+
+  assert.match(css, /html\.dark\s+\.divide-gray-100\s*>\s*:not\(:last-child\)/);
+  assert.match(css, /html\.dark\s+\.divide-gray-200\s*>\s*:not\(:last-child\)/);
+  assert.doesNotMatch(css, /html\.dark\s+\.divide-gray-100\s*>\s*:not\(\[hidden\]\)/);
+});
