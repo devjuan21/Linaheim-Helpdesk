@@ -91,13 +91,22 @@ export default function FileAttachmentInput({
     <div className="space-y-3">
       {/* Dropzone */}
       <div
+        role="button"
+        tabIndex={disabled ? -1 : 0}
+        aria-disabled={disabled}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         onClick={() => !disabled && fileInputRef.current?.click()}
-        className={`border-2 border-dashed rounded-[8px] p-6 text-center cursor-pointer transition-colors ${
+        onKeyDown={(e) => {
+          if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            fileInputRef.current?.click();
+          }
+        }}
+        className={`border-2 border-dashed rounded-[8px] p-6 text-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ed1c24] ${
           disabled
-            ? 'border-gray-200 bg-gray-50 cursor-not-allowed'
+            ? 'border-gray-200 bg-gray-50 cursor-not-allowed opacity-70'
             : isDragging
             ? 'border-[#ed1c24] bg-red-50/50'
             : 'border-gray-300 hover:border-gray-400 bg-gray-50/50 hover:bg-gray-50'

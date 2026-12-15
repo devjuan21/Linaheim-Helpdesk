@@ -386,14 +386,23 @@ export default function CreateTicket() {
               {TICKET_PRIORITIES.map((p) => {
                 const isSelected = formData.priority === p.value;
                 const borderClass = isSelected
-                  ? 'border-[#ed1c24] bg-red-50/50 ring-1 ring-[#ed1c24]'
-                  : 'border-gray-200 hover:border-gray-300 bg-white';
+                  ? 'border-[#ed1c24] bg-red-50/50 dark:bg-[#ed1c24]/15 ring-1 ring-[#ed1c24]'
+                  : 'border-gray-200 hover:border-gray-300 bg-white hover:bg-gray-50/60';
 
                 return (
                   <div
                     key={p.value}
+                    role="radio"
+                    aria-checked={isSelected}
+                    tabIndex={isSubmitting ? -1 : 0}
                     onClick={() => !isSubmitting && handlePrioritySelect(p.value)}
-                    className={`p-3.5 rounded-[8px] border cursor-pointer transition-all ${borderClass} flex flex-col justify-between`}
+                    onKeyDown={(e) => {
+                      if (!isSubmitting && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        handlePrioritySelect(p.value);
+                      }
+                    }}
+                    className={`p-3.5 rounded-[8px] border cursor-pointer transition-colors ${borderClass} flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ed1c24]`}
                   >
                     <div className="flex items-center justify-between mb-1.5">
                       <span className="font-semibold text-sm text-gray-900">{p.label}</span>
@@ -402,10 +411,16 @@ export default function CreateTicket() {
                           isSelected ? 'border-[#ed1c24] bg-[#ed1c24]' : 'border-gray-300 bg-white'
                         }`}
                       >
-                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                        {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-[#ffffff]" />}
                       </span>
                     </div>
-                    <p className="text-xs text-gray-500 leading-snug">{p.description}</p>
+                    <p
+                      className={`text-xs leading-snug ${
+                        isSelected ? 'text-gray-600 dark:text-gray-300' : 'text-gray-500'
+                      }`}
+                    >
+                      {p.description}
+                    </p>
                   </div>
                 );
               })}

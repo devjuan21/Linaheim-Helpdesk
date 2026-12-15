@@ -254,15 +254,20 @@ html.dark ::selection {
 html.dark .bg-white,
 html.dark .bg-white\/95,
 html.dark .bg-white\/90,
+html.dark .bg-white\/80,
 html.dark .bg-white\/70 {
   background-color: #151922 !important;
 }
 
 html.dark .bg-gray-50,
-html.dark .bg-gray-50\/70,
+html.dark .bg-gray-50\/40,
+html.dark .bg-gray-50\/50,
 html.dark .bg-gray-50\/60,
+html.dark .bg-gray-50\/70,
+html.dark .bg-gray-50\/80,
 html.dark .bg-slate-50,
 html.dark .bg-\[\#f9fafb\],
+html.dark .bg-\[\#f9fafb\]\/60,
 html.dark .bg-\[\#f9fafb\]\/70,
 html.dark .bg-\[\#f8fafc\],
 html.dark .bg-\[\#F8FAFC\] {
@@ -277,6 +282,8 @@ html.dark .bg-\[\#F1F5F9\] {
 }
 
 html.dark .bg-gray-200,
+html.dark .bg-gray-200\/60,
+html.dark .bg-gray-200\/70,
 html.dark .bg-gray-200\/80 {
   background-color: #2d3548 !important;
 }
@@ -426,11 +433,22 @@ html.dark .group:hover .group-hover\:text-emerald-700 {
 
 /* Semantic Status, Alert & Toast Tints (Accessible Dark Adaptation) */
 html.dark .bg-red-50,
+html.dark .bg-red-50\/35,
+html.dark .bg-red-50\/50,
 html.dark .bg-red-50\/70,
 html.dark .bg-rose-50,
+html.dark .bg-rose-50\/40,
 html.dark .bg-\[\#fef2f2\],
+html.dark .bg-\[\#FEF2F2\]\/40,
+html.dark .bg-\[\#fef2f2\]\/45,
+html.dark .bg-\[\#fef2f2\]\/80,
 html.dark .bg-\[\#f8e9e9\] {
   background-color: rgba(237, 28, 36, 0.14) !important;
+}
+
+html.dark .bg-red-100,
+html.dark .bg-rose-100 {
+  background-color: rgba(237, 28, 36, 0.20) !important;
 }
 
 html.dark .border-red-100,
@@ -446,9 +464,16 @@ html.dark .text-\[\#c1121f\] {
 }
 
 html.dark .bg-blue-50,
+html.dark .bg-blue-50\/50,
+html.dark .bg-blue-50\/70,
+html.dark .bg-blue-50\/90,
 html.dark .bg-sky-50,
 html.dark .bg-\[\#ecf0fc\] {
   background-color: rgba(37, 99, 235, 0.16) !important;
+}
+
+html.dark .bg-blue-100 {
+  background-color: rgba(37, 99, 235, 0.22) !important;
 }
 
 html.dark .border-blue-200,
@@ -464,10 +489,20 @@ html.dark .text-sky-700 {
 }
 
 html.dark .bg-amber-50,
+html.dark .bg-amber-50\/20,
+html.dark .bg-amber-50\/30,
+html.dark .bg-amber-50\/40,
+html.dark .bg-amber-50\/50,
+html.dark .bg-amber-50\/60,
 html.dark .bg-amber-50\/70,
 html.dark .bg-orange-50,
+html.dark .bg-orange-50\/80,
 html.dark .bg-\[\#fcf9e9\] {
   background-color: rgba(217, 119, 6, 0.16) !important;
+}
+
+html.dark .bg-amber-100 {
+  background-color: rgba(217, 119, 6, 0.22) !important;
 }
 
 html.dark .border-amber-200,
@@ -482,8 +517,14 @@ html.dark .text-orange-700 {
   color: #fcd34d !important;
 }
 
-html.dark .bg-purple-50 {
+html.dark .bg-purple-50,
+html.dark .bg-purple-50\/80,
+html.dark .bg-purple-50\/90 {
   background-color: rgba(147, 51, 234, 0.16) !important;
+}
+
+html.dark .bg-purple-100 {
+  background-color: rgba(147, 51, 234, 0.22) !important;
 }
 
 html.dark .border-purple-200 {
@@ -496,10 +537,18 @@ html.dark .text-purple-600 {
 }
 
 html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/30,
+html.dark .bg-emerald-50\/40,
 html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-50\/80,
+html.dark .bg-emerald-50\/90,
 html.dark .bg-green-50,
 html.dark .bg-\[\#e9f3e8\] {
   background-color: rgba(22, 163, 74, 0.16) !important;
+}
+
+html.dark .bg-emerald-100 {
+  background-color: rgba(22, 163, 74, 0.22) !important;
 }
 
 html.dark .border-emerald-200,

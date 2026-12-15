@@ -143,3 +143,47 @@ test('6. Every light-mode hover/focus/active background class used in src/ has a
 
   assert.deepEqual(missing, [], `Light-mode interactive backgrounds missing Dark Mode overrides: ${missing.join(', ')}`);
 });
+
+test('7. Every base light-mode background class used in src/ (dropzones, selected cards, alerts) has a Dark Mode override in index.css', () => {
+  const css = readFile('src/index.css');
+  const srcDir = path.join(rootDir, 'src');
+
+  const jsxFiles = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name.endsWith('.jsx') || entry.name.endsWith('.js')) jsxFiles.push(full);
+    }
+  };
+  walk(srcDir);
+
+  const baseLightBgPattern =
+    /(?<![a-zA-Z0-9:-])bg-(?:white|gray-(?:50|100|200)|slate-(?:50|100)|red-(?:50|100)|rose-(?:50|100)|blue-(?:50|100)|sky-50|amber-(?:50|100)|orange-50|purple-(?:50|100)|emerald-(?:50|100)|green-(?:50|100)|\[#(?:f9fafb|F9FAFB|f8fafc|F8FAFC|f3f4f6|F1F5F9|fef2f2|FEF2F2|f8e9e9|ecf0fc|fcf9e9|e9f3e8)\])(?:\/[0-9]+)?/g;
+
+  const found = new Set();
+  for (const file of jsxFiles) {
+    const content = fs.readFileSync(file, 'utf8');
+    const matches = content.match(baseLightBgPattern);
+    if (matches) {
+      for (const m of matches) found.add(m);
+    }
+  }
+
+  assert.ok(found.has('bg-gray-50/50'), 'FileAttachmentInput dropzone bg-gray-50/50 must be audited');
+  assert.ok(found.has('bg-red-50/50'), 'CreateTicket selected priority bg-red-50/50 must be audited');
+
+  const escapeForCssClass = (cls) =>
+    cls.replace(/([:/\[\]#])/g, '\\$1');
+
+  const missing = [];
+  for (const cls of found) {
+    const escaped = escapeForCssClass(cls);
+    const expectedSelector = `html.dark .${escaped}`;
+    if (!css.includes(expectedSelector)) {
+      missing.push(cls);
+    }
+  }
+
+  assert.deepEqual(missing, [], `Base light-mode backgrounds missing Dark Mode overrides: ${missing.join(', ')}`);
+});
