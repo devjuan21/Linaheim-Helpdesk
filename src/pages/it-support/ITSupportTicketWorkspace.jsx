@@ -18,12 +18,15 @@ import {
   X,
   UploadCloud,
   RotateCcw,
+  ArrowUpRight,
 } from 'lucide-react';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import StatusBadge from '../../components/ui/StatusBadge';
 import PriorityBadge from '../../components/ui/PriorityBadge';
+import TicketTypeBadge from '../../components/ui/TicketTypeBadge';
+import SupportLevelBadge from '../../components/ui/SupportLevelBadge';
 import { useAuth } from '../../context/useAuth';
 import { useToast } from '../../context/useToast';
 import {
@@ -33,6 +36,9 @@ import {
   postTechnicianMessage,
   uploadTicketAttachment,
   validateAttachmentFile,
+  fetchAvailableL2Technicians,
+  escalateTicketToL2,
+  returnTicketToL1,
 } from '../../services/itSupportService';
 import { ATTACHMENT_CONFIG } from '../../data/categories';
 import TicketAttachmentsSection from '../../components/tickets/TicketAttachmentsSection';
@@ -42,6 +48,8 @@ import { subscribeToTicketStream } from '../../services/realtimeService';
 export default function ITSupportTicketWorkspace() {
   const { ticketId } = useParams();
   const { profile } = useAuth();
+  const { toast } = useToast();
+  const techLevel = profile?.supportLevel || profile?.support_level || 'L1';
 
   const [ticket, setTicket] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -49,6 +57,17 @@ export default function ITSupportTicketWorkspace() {
   const [attachments, setAttachments] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [authError, setAuthError] = useState(null);
+
+  // L1 <-> L2 Escalation / Return Modals
+  const [isEscalateL2ModalOpen, setIsEscalateL2ModalOpen] = useState(false);
+  const [l2Technicians, setL2Technicians] = useState([]);
+  const [selectedL2TechId, setSelectedL2TechId] = useState('');
+  const [escalateL2Reason, setEscalateL2Reason] = useState('');
+  const [isEscalatingL2, setIsEscalatingL2] = useState(false);
+
+  const [isReturnL1ModalOpen, setIsReturnL1ModalOpen] = useState(false);
+  const [returnL1Reason, setReturnL1Reason] = useState('');
+  const [isReturningL1, setIsReturningL1] = useState(false);
 
   // Discussion & composer states
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'public' | 'internal'
@@ -79,7 +98,6 @@ export default function ITSupportTicketWorkspace() {
   const [uploadFeedback, setUploadFeedback] = useState(null);
 
   // Toast notification feedback
-  const { toast } = useToast();
   const setFeedback = useCallback((f) => {
     if (!f) return;
     if (f.type === 'success') toast.success(f.message);
@@ -463,6 +481,8 @@ export default function ITSupportTicketWorkspace() {
               <span className="font-mono text-xs font-bold text-gray-900 bg-gray-100 px-2.5 py-0.5 rounded">
                 {ticket.ticket_number || `TKT-${ticket.id.slice(0, 6)}`}
               </span>
+              <TicketTypeBadge type={ticket.ticket_type} />
+              <SupportLevelBadge level={ticket.support_level || 'L1'} />
               <StatusBadge status={ticket.status} />
               <PriorityBadge priority={ticket.priority} />
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
@@ -565,6 +585,46 @@ export default function ITSupportTicketWorkspace() {
               <span>Process Reopened Ticket</span>
             </Button>
           )}
+
+          {/* L1 -> L2 Escalation & L2 -> L1 Return Actions */}
+          {techLevel === 'L1' &&
+            (ticket.support_level || 'L1') === 'L1' &&
+            ['New', 'In Progress', 'Pending', 'Reopened'].includes(ticket.status) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  setEscalateL2Reason('');
+                  setSelectedL2TechId('');
+                  setIsEscalateL2ModalOpen(true);
+                  const { data } = await fetchAvailableL2Technicians();
+                  setL2Technicians(data || []);
+                }}
+                className="text-purple-700 border-purple-300 hover:bg-purple-50 flex items-center gap-1"
+              >
+                <ArrowUpRight className="w-3.5 h-3.5" />
+                <span>Escalate to Level 2</span>
+              </Button>
+            )}
+
+          {techLevel === 'L2' &&
+            ticket.support_level === 'L2' &&
+            ['New', 'In Progress', 'Pending', 'Reopened'].includes(ticket.status) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setReturnL1Reason('');
+                  setIsReturnL1ModalOpen(true);
+                }}
+                className="text-sky-700 border-sky-300 hover:bg-sky-50 flex items-center gap-1"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Return to Level 1</span>
+              </Button>
+            )}
 
           {/* Pending Resolution State: Process button is DISABLED awaiting End-User confirmation */}
           {ticket.status === 'Pending Resolution' && (
@@ -952,6 +1012,23 @@ export default function ITSupportTicketWorkspace() {
               </div>
 
               <div className="flex justify-between items-center">
+                <span className="text-gray-400">Ticket Type:</span>
+                <TicketTypeBadge type={ticket.ticket_type} />
+              </div>
+
+              <div className="flex justify-between items-center">
+                <span className="text-gray-400">Support Level:</span>
+                <SupportLevelBadge level={ticket.support_level || 'L1'} />
+              </div>
+
+              {ticket.escalation_reason && (
+                <div className="p-2 rounded bg-purple-50 border border-purple-200 text-[11px] text-purple-900">
+                  <span className="font-semibold block">L2 Escalation Reason:</span>
+                  <span>{ticket.escalation_reason}</span>
+                </div>
+              )}
+
+              <div className="flex justify-between items-center">
                 <span className="text-gray-400">Priority:</span>
                 {/* Technician CANNOT modify priority — strictly read-only badge */}
                 <PriorityBadge priority={ticket.priority} />
@@ -1220,6 +1297,146 @@ export default function ITSupportTicketWorkspace() {
               className="bg-amber-600 hover:bg-amber-700 text-white"
             >
               {isSubmittingPending ? 'Updating...' : 'Set Status to Pending'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Escalate to Level 2 Modal */}
+      <Modal
+        isOpen={isEscalateL2ModalOpen}
+        onClose={() => !isEscalatingL2 && setIsEscalateL2ModalOpen(false)}
+        title="Escalate Ticket to Level 2 (L2)"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!escalateL2Reason.trim() || isEscalatingL2) return;
+            setIsEscalatingL2(true);
+            try {
+              const res = await escalateTicketToL2({
+                ticketId: ticket.id,
+                reason: escalateL2Reason.trim(),
+                targetL2Id: selectedL2TechId || null,
+              });
+              if (!res.success) {
+                toast.error(res.error || 'Failed to escalate ticket to Level 2.');
+              } else {
+                toast.success('Ticket escalated to Level 2 support.');
+                setIsEscalateL2ModalOpen(false);
+                await loadWorkspace({ silent: true });
+              }
+            } finally {
+              setIsEscalatingL2(false);
+            }
+          }}
+          className="space-y-4 text-xs"
+        >
+          <div className="p-3 rounded-[6px] bg-purple-50 border border-purple-200 text-purple-900">
+            Escalating transfers handling to Level 2 (L2). Leave the L2 technician blank to place it in the shared L2 Queue, or select a specific L2 specialist.
+          </div>
+          <div className="space-y-1.5">
+            <label className="font-bold text-gray-700 block">Target L2 Technician (Optional)</label>
+            <select
+              value={selectedL2TechId}
+              onChange={(e) => setSelectedL2TechId(e.target.value)}
+              className="w-full p-2 border border-gray-300 rounded-lg text-xs bg-white focus:outline-none focus:border-[#ed1c24]"
+            >
+              <option value="">Shared L2 Queue (Unassigned)</option>
+              {l2Technicians.map((tech) => (
+                <option key={tech.id} value={tech.id}>
+                  {`${tech.first_name || ''} ${tech.last_name || ''}`.trim() || tech.email}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5">
+            <label className="font-bold text-gray-700 block">
+              Escalation Reason <span className="text-[#ed1c24]">*</span>
+            </label>
+            <textarea
+              rows={3}
+              required
+              placeholder="Explain findings so far and why Level 2 intervention is needed..."
+              value={escalateL2Reason}
+              onChange={(e) => setEscalateL2Reason(e.target.value)}
+              className="w-full p-2.5 border border-gray-300 rounded-lg text-xs focus:outline-none focus:border-[#ed1c24]"
+            />
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+            <Button type="button" variant="outline" size="sm" onClick={() => setIsEscalateL2ModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={isEscalatingL2 || !escalateL2Reason.trim()}
+              className="bg-[#7c3aed] hover:bg-[#6d28d9] text-white"
+            >
+              {isEscalatingL2 ? 'Escalating...' : 'Confirm Escalation to L2'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Return to Level 1 Modal */}
+      <Modal
+        isOpen={isReturnL1ModalOpen}
+        onClose={() => !isReturningL1 && setIsReturnL1ModalOpen(false)}
+        title="Return Ticket to Level 1 (L1)"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!returnL1Reason.trim() || isReturningL1) return;
+            setIsReturningL1(true);
+            try {
+              const res = await returnTicketToL1({
+                ticketId: ticket.id,
+                reason: returnL1Reason.trim(),
+              });
+              if (!res.success) {
+                toast.error(res.error || 'Failed to return ticket to Level 1.');
+              } else {
+                toast.success('Ticket returned to Level 1 support.');
+                setIsReturnL1ModalOpen(false);
+                await loadWorkspace({ silent: true });
+              }
+            } finally {
+              setIsReturningL1(false);
+            }
+          }}
+          className="space-y-4 text-xs"
+        >
+          <div className="p-3 rounded-[6px] bg-sky-50 border border-sky-200 text-sky-900">
+            Provide clear instructions or L2 diagnostic notes for Level 1 follow-up.
+          </div>
+          <div className="space-y-1.5">
+            <label className="font-bold text-gray-700 block">
+              Return Reason / Guidance <span className="text-[#ed1c24]">*</span>
+            </label>
+            <textarea
+              rows={3}
+              required
+              placeholder="Explain why this ticket is being returned to L1..."
+              value={returnL1Reason}
+              onChange={(e) => setReturnL1Reason(e.target.value)}
+              className="w-full p-2.5 border border-gray-300 rounded-lg text-xs focus:outline-none focus:border-[#ed1c24]"
+            />
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+            <Button type="button" variant="outline" size="sm" onClick={() => setIsReturnL1ModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={isReturningL1 || !returnL1Reason.trim()}
+              className="bg-sky-600 hover:bg-sky-700 text-white"
+            >
+              {isReturningL1 ? 'Returning...' : 'Return to Level 1'}
             </Button>
           </div>
         </form>

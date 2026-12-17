@@ -53,6 +53,7 @@ export default function AccountProvisioningModal({ isOpen, onClose, onUserProvis
 
   // Section 2: Employment Information
   const [targetRole, setTargetRole] = useState('end_user');
+  const [supportLevel, setSupportLevel] = useState('L1');
   const [departmentOptions, setDepartmentOptions] = useState(FALLBACK_DEPARTMENTS);
   const [departmentId, setDepartmentId] = useState('2');
   const [companyOptions, setCompanyOptions] = useState(FALLBACK_COMPANIES);
@@ -150,6 +151,8 @@ export default function AccountProvisioningModal({ isOpen, onClose, onUserProvis
     setTargetRole('end_user');
     const itDept = departmentOptions.find((d) => d.label.toUpperCase() === 'IT');
     setDepartmentId(itDept?.value || departmentOptions[0]?.value || '2');
+    setTargetRole('end_user');
+    setSupportLevel('L1');
     setPasswordMode('auto');
     setGeneratedPassword(generateEightCharacterAlphanumericPassword());
     setShowGeneratedPassword(true);
@@ -237,6 +240,7 @@ export default function AccountProvisioningModal({ isOpen, onClose, onUserProvis
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         roleSlug: targetRole,
+        supportLevel: targetRole === 'it_support' ? supportLevel : null,
         departmentId,
         companyId,
         phoneNumber: phoneNumber.trim() || null,
@@ -371,7 +375,7 @@ export default function AccountProvisioningModal({ isOpen, onClose, onUserProvis
             </h4>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
+          <div className={`grid grid-cols-1 ${targetRole === 'it_support' ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-3.5 text-xs`}>
             <FormField label="Application Role" required>
               <Select
                 value={targetRole}
@@ -381,6 +385,21 @@ export default function AccountProvisioningModal({ isOpen, onClose, onUserProvis
                 required
               />
             </FormField>
+
+            {targetRole === 'it_support' && (
+              <FormField label="IT Support Level" required>
+                <Select
+                  value={supportLevel}
+                  onChange={(e) => setSupportLevel(e.target.value)}
+                  options={[
+                    { value: 'L1', label: 'Level 1 (L1) — Frontline Support' },
+                    { value: 'L2', label: 'Level 2 (L2) — Escalation & Specialist' },
+                  ]}
+                  disabled={isLoading}
+                  required
+                />
+              </FormField>
+            )}
 
             <FormField label="Department" required>
               <Select

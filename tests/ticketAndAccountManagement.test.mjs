@@ -404,6 +404,7 @@ test('5. Ticket Validation & Payload: Requires subject, category, priority, and 
 
   // Valid ticket payload generation
   const validData = {
+    ticketType: 'Incident',
     subject: 'Monitor flickering issue',
     description: 'Display port causes screen blink every few minutes.',
     category: 'Hardware',

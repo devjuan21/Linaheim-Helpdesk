@@ -107,6 +107,16 @@ export default function AdminReportsAnalytics() {
   const departments = analytics?.departmentComparison || [];
   const statusDistribution = analytics?.statusDistribution || { total: 0, items: [] };
   const priorityDistribution = analytics?.priorityDistribution || { total: 0, items: [] };
+  const ticketTypeDistribution = analytics?.ticketTypeDistribution || { total: 0, items: [] };
+  const supportLevelDistribution = analytics?.supportLevelDistribution || {
+    total: 0,
+    L1: 0,
+    L2: 0,
+    escalated: 0,
+    resolvedByL1: 0,
+    resolvedByL2: 0,
+    items: [],
+  };
   const technicianWorkload = analytics?.technicianWorkload || [];
   const categoryDistribution = analytics?.categoryDistribution || null;
   const monthlyTrends = analytics?.monthlyTrends ?? null;
@@ -115,9 +125,11 @@ export default function AdminReportsAnalytics() {
   // Preserve CSV export functionality
   const handleExportCSV = () => {
     if (tickets.length === 0) return;
-    const headers = ['Ticket Number', 'Subject', 'Status', 'Priority', 'Category', 'Department', 'Created At'];
+    const headers = ['Ticket Number', 'Type', 'Support Level', 'Subject', 'Status', 'Priority', 'Category', 'Department', 'Created At'];
     const rows = tickets.map((t) => [
       t.ticket_number || t.id,
+      t.ticket_type || 'Unclassified',
+      t.support_level || 'L1',
       `"${(t.subject || '').replace(/"/g, '""')}"`,
       t.status,
       t.priority,
@@ -349,6 +361,90 @@ export default function AdminReportsAnalytics() {
               isLoading={isLoading && !analytics}
             />
           </ErrorBoundary>
+        </div>
+      </section>
+
+      {/* Section 4.5 — Ticket Type & Support Level Breakdown */}
+      <section aria-label="Ticket Type and Support Level Analytics">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-stretch">
+          <Card className="p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div>
+                <h3 className="text-base font-semibold text-gray-900 tracking-tight">
+                  Ticket Type Breakdown
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Classification by Request, Incident, Event, and Unclassified
+                </p>
+              </div>
+              <span className="text-xs font-semibold text-gray-600 tabular-nums">
+                Total: <AnimatedNumber value={ticketTypeDistribution.total || 0} />
+              </span>
+            </div>
+            <div className="space-y-3">
+              {(ticketTypeDistribution.items || []).map((item) => (
+                <div key={item.key} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: item.color }}
+                      />
+                      <span className="font-semibold text-gray-800">{item.label}</span>
+                    </div>
+                    <span className="font-mono text-gray-600 tabular-nums">
+                      <AnimatedNumber value={item.count} /> ({item.percentage}%)
+                    </span>
+                  </div>
+                  <div className="h-2 w-full bg-gray-100 rounded-full overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-500"
+                      style={{
+                        width: `${Math.min(100, item.percentage || 0)}%`,
+                        backgroundColor: item.color,
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+
+          <Card className="p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div>
+                <h3 className="text-base font-semibold text-gray-900 tracking-tight">
+                  Support Level &amp; Escalation Metrics
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Level 1 (L1) vs Level 2 (L2) handling and escalation volume
+                </p>
+              </div>
+              <span className="text-xs font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-2.5 py-0.5 rounded-full tabular-nums">
+                Escalated: <AnimatedNumber value={supportLevelDistribution.escalated || 0} />
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-3 rounded-[8px] border border-sky-200 bg-sky-50">
+                <div className="text-[11px] font-semibold text-sky-800">Level 1 (L1) Tickets</div>
+                <div className="text-xl font-bold text-gray-900 tabular-nums mt-1">
+                  <AnimatedNumber value={supportLevelDistribution.L1 || 0} />
+                </div>
+                <div className="text-[11px] text-gray-500 mt-0.5 tabular-nums">
+                  Resolved at L1: <AnimatedNumber value={supportLevelDistribution.resolvedByL1 || 0} />
+                </div>
+              </div>
+              <div className="p-3 rounded-[8px] border border-purple-200 bg-purple-50">
+                <div className="text-[11px] font-semibold text-purple-800">Level 2 (L2) Tickets</div>
+                <div className="text-xl font-bold text-gray-900 tabular-nums mt-1">
+                  <AnimatedNumber value={supportLevelDistribution.L2 || 0} />
+                </div>
+                <div className="text-[11px] text-gray-500 mt-0.5 tabular-nums">
+                  Resolved at L2: <AnimatedNumber value={supportLevelDistribution.resolvedByL2 || 0} />
+                </div>
+              </div>
+            </div>
+          </Card>
         </div>
       </section>
 

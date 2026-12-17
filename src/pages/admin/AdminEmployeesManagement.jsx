@@ -155,6 +155,7 @@ export default function AdminEmployeesManagement() {
       departmentId: user.departmentId ? String(user.departmentId) : '',
       companyId: user.companyId ? String(user.companyId) : '',
       roleSlug: user.role || 'end_user',
+      supportLevel: user.supportLevel === 'L2' || user.support_level === 'L2' ? 'L2' : 'L1',
     });
   };
 
@@ -173,6 +174,9 @@ export default function AdminEmployeesManagement() {
         departmentId: editForm.departmentId ? parseInt(editForm.departmentId, 10) : null,
         companyId: editForm.companyId ? parseInt(editForm.companyId, 10) : null,
         roleSlug: isSuperAdmin ? editForm.roleSlug : null,
+        supportLevel: (isSuperAdmin ? editForm.roleSlug : editCandidate.role) === 'it_support'
+          ? editForm.supportLevel
+          : null,
       };
 
       const { error } = await adminUpdateUserAccount(payload);
@@ -874,6 +878,22 @@ export default function AdminEmployeesManagement() {
                 <p className="text-[10px] text-gray-400 mt-1">
                   Server-side authorization triggers will audit role changes.
                 </p>
+              </div>
+            )}
+
+            {(isSuperAdmin ? editForm.roleSlug : editCandidate.role) === 'it_support' && (
+              <div>
+                <label className="block text-xs font-semibold text-gray-800 mb-1">
+                  IT Support Level
+                </label>
+                <select
+                  value={editForm.supportLevel}
+                  onChange={(e) => setEditForm((prev) => ({ ...prev, supportLevel: e.target.value }))}
+                  className="w-full p-2 border border-gray-300 rounded-lg text-xs bg-white text-gray-800"
+                >
+                  <option value="L1">Level 1 (L1) — Frontline Support</option>
+                  <option value="L2">Level 2 (L2) — Escalation & Specialist</option>
+                </select>
               </div>
             )}
 

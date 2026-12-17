@@ -26,6 +26,8 @@ import Button from '../ui/Button';
 import Select from '../ui/Select';
 import StatusBadge from '../ui/StatusBadge';
 import PriorityBadge from '../ui/PriorityBadge';
+import TicketTypeBadge from '../ui/TicketTypeBadge';
+import SupportLevelBadge from '../ui/SupportLevelBadge';
 import AnimatedNumber from '../ui/AnimatedNumber';
 import TicketAttachmentsSection from './TicketAttachmentsSection';
 import NoteAttachmentsList, { formatAttachmentSize } from './NoteAttachmentsList';
@@ -1134,6 +1136,8 @@ export default function TicketDetailDrawer({
               <span className="font-mono text-xs sm:text-sm font-bold text-[#ed1c24] tracking-tight">
                 {ticketNumber}
               </span>
+              {ticket && <TicketTypeBadge type={ticket.ticketType || ticket.ticket_type} />}
+              {ticket && <SupportLevelBadge level={ticket.supportLevel || ticket.support_level || 'L1'} />}
               {ticket?.status && <StatusBadge status={ticket.status} />}
               {ticket?.priority && <PriorityBadge priority={ticket.priority} />}
               {isPwdRequest && (

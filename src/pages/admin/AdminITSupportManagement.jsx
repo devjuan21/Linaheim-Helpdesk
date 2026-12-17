@@ -26,6 +26,7 @@ import { useAuth } from '../../context/useAuth';
 import { useToast } from '../../context/useToast';
 import AccountProvisioningModal from '../../components/auth/AccountProvisioningModal';
 import EmployeeDetailDrawer from '../../components/employees/EmployeeDetailDrawer';
+import SupportLevelBadge from '../../components/ui/SupportLevelBadge';
 import { subscribeToProfileChanges } from '../../services/realtimeService';
 
 const PAGE_SIZE = 10;
@@ -50,6 +51,7 @@ export default function AdminITSupportManagement() {
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
+  const [levelFilter, setLevelFilter] = useState('all'); // 'all' | 'L1' | 'L2'
   const [departmentFilter, setDepartmentFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -66,6 +68,7 @@ export default function AdminITSupportManagement() {
     lastName: '',
     departmentId: '',
     companyId: '',
+    supportLevel: 'L1',
   });
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
@@ -172,6 +175,7 @@ export default function AdminITSupportManagement() {
     return technicians.filter((t) => {
       if (statusFilter === 'active' && t.is_active === false) return false;
       if (statusFilter === 'inactive' && t.is_active !== false) return false;
+      if (levelFilter !== 'all' && (t.support_level || 'L1') !== levelFilter) return false;
 
       if (departmentFilter !== 'all') {
         const deptId = String(t.department_id ?? t.departments?.id ?? '');
@@ -205,6 +209,7 @@ export default function AdminITSupportManagement() {
   const handleClearFilters = () => {
     setSearchQuery('');
     setStatusFilter('all');
+    setLevelFilter('all');
     setDepartmentFilter('all');
     setCurrentPage(1);
   };
@@ -216,6 +221,7 @@ export default function AdminITSupportManagement() {
       lastName: tech.last_name || '',
       departmentId: String(tech.department_id ?? tech.departments?.id ?? ''),
       companyId: String(tech.company_id ?? tech.companies?.id ?? ''),
+      supportLevel: tech.support_level === 'L2' ? 'L2' : 'L1',
     });
   };
 
@@ -230,6 +236,7 @@ export default function AdminITSupportManagement() {
         lastName: editForm.lastName.trim(),
         departmentId: editForm.departmentId ? parseInt(editForm.departmentId, 10) : null,
         companyId: editForm.companyId ? parseInt(editForm.companyId, 10) : null,
+        supportLevel: editForm.supportLevel,
       });
       if (error) {
         toast.error(error.message || 'Failed to update technician.');
@@ -403,6 +410,20 @@ export default function AdminITSupportManagement() {
               <option value="all">Status: All</option>
               <option value="active">Status: Active</option>
               <option value="inactive">Status: Inactive</option>
+            </select>
+
+            <select
+              value={levelFilter}
+              onChange={(e) => {
+                setLevelFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              aria-label="Filter by support level"
+              className={selectClass}
+            >
+              <option value="all">Level: All</option>
+              <option value="L1">Level 1 (L1)</option>
+              <option value="L2">Level 2 (L2)</option>
             </select>
 
             <select
@@ -584,7 +605,10 @@ export default function AdminITSupportManagement() {
 
                       {/* 2. Position */}
                       <td className="py-3 px-4 align-middle text-gray-700 whitespace-nowrap">
-                        {tech.job_title || 'IT Support Specialist'}
+                        <div className="flex items-center gap-2">
+                          <span>{tech.job_title || 'IT Support Specialist'}</span>
+                          <SupportLevelBadge level={tech.support_level || 'L1'} />
+                        </div>
                       </td>
 
                       {/* 3. Email */}
@@ -799,6 +823,18 @@ export default function AdminITSupportManagement() {
             </div>
           </div>
 
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1">IT Support Level</label>
+            <select
+              value={editForm.supportLevel}
+              onChange={(e) => setEditForm((p) => ({ ...p, supportLevel: e.target.value }))}
+              className="w-full p-2 border border-gray-300 rounded-[6px] text-xs bg-white focus:outline-none focus:border-[#ed1c24]"
+            >
+              <option value="L1">Level 1 (L1) — Frontline Support</option>
+              <option value="L2">Level 2 (L2) — Escalation & Specialist</option>
+            </select>
+          </div>
+
           <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
             <Button variant="secondary" size="sm" type="button" onClick={() => setEditCandidate(null)}>
               Cancel
@@ -843,7 +879,19 @@ export default function AdminITSupportManagement() {
                 className="w-full p-2 border border-gray-300 rounded-[6px] text-xs focus:outline-none focus:border-[#ed1c24]"
               />
             </div>
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+            <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1">IT Support Level</label>
+            <select
+              value={editForm.supportLevel}
+              onChange={(e) => setEditForm((p) => ({ ...p, supportLevel: e.target.value }))}
+              className="w-full p-2 border border-gray-300 rounded-[6px] text-xs bg-white focus:outline-none focus:border-[#ed1c24]"
+            >
+              <option value="L1">Level 1 (L1) — Frontline Support</option>
+              <option value="L2">Level 2 (L2) — Escalation & Specialist</option>
+            </select>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
               <Button
                 variant="secondary"
                 size="sm"
@@ -899,7 +947,19 @@ export default function AdminITSupportManagement() {
               Send a secure password reset email to{' '}
               <strong className="text-gray-900">{resetCandidate.email}</strong>?
             </p>
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+            <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1">IT Support Level</label>
+            <select
+              value={editForm.supportLevel}
+              onChange={(e) => setEditForm((p) => ({ ...p, supportLevel: e.target.value }))}
+              className="w-full p-2 border border-gray-300 rounded-[6px] text-xs bg-white focus:outline-none focus:border-[#ed1c24]"
+            >
+              <option value="L1">Level 1 (L1) — Frontline Support</option>
+              <option value="L2">Level 2 (L2) — Escalation & Specialist</option>
+            </select>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
               <Button
                 variant="secondary"
                 size="sm"

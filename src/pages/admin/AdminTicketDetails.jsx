@@ -20,6 +20,8 @@ import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import StatusBadge from '../../components/ui/StatusBadge';
 import PriorityBadge from '../../components/ui/PriorityBadge';
+import TicketTypeBadge from '../../components/ui/TicketTypeBadge';
+import SupportLevelBadge from '../../components/ui/SupportLevelBadge';
 import { useAuth } from '../../context/useAuth';
 import { useToast } from '../../context/useToast';
 import { supabase } from '../../utils/supabase';
@@ -371,6 +373,8 @@ export default function AdminTicketDetails() {
               <span className="font-mono text-xs font-bold text-gray-900 bg-gray-100 px-2 py-0.5 rounded">
                 {ticket.ticket_number || ticket.id.slice(0, 8)}
               </span>
+              <TicketTypeBadge type={ticket.ticket_type} />
+              <SupportLevelBadge level={ticket.support_level || 'L1'} />
               <StatusBadge status={ticket.status} />
               <PriorityBadge priority={ticket.priority} />
             </div>
@@ -402,7 +406,7 @@ export default function AdminTicketDetails() {
                   <option value="">-- Unassigned --</option>
                   {technicians.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.first_name} {t.last_name}
+                      [{t.support_level || 'L1'}] {t.first_name} {t.last_name}
                     </option>
                   ))}
                 </select>

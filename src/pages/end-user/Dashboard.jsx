@@ -23,6 +23,7 @@ import Modal from '../../components/ui/Modal';
 import Textarea from '../../components/ui/Textarea';
 import FormField from '../../components/ui/FormField';
 import StatusBadge from '../../components/ui/StatusBadge';
+import TicketTypeBadge from '../../components/ui/TicketTypeBadge';
 import { useHelpdesk } from '../../context/useHelpdesk';
 import { useToast } from '../../context/useToast';
 import {
@@ -448,7 +449,10 @@ export default function Dashboard() {
                         {ticket.ticket_number || ticket.id}
                       </td>
                       <td className="py-2.5 px-4 font-medium text-[#111827] max-w-[340px] truncate" title={ticket.subject}>
-                        {ticket.subject}
+                        <div className="flex items-center gap-2 min-w-0">
+                          <TicketTypeBadge type={ticket.ticketType || ticket.ticket_type} />
+                          <span className="truncate">{ticket.subject}</span>
+                        </div>
                       </td>
                       <td className="py-2.5 px-4 text-xs text-[#6b7280] whitespace-nowrap">
                         {ticket.category || 'General'}
@@ -482,9 +486,12 @@ export default function Dashboard() {
                   className="block px-4 py-3 hover:bg-gray-50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ed1c24]"
                 >
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="font-mono text-xs font-semibold text-gray-800">
-                      {ticket.ticket_number || ticket.id}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-xs font-semibold text-gray-800">
+                        {ticket.ticket_number || ticket.id}
+                      </span>
+                      <TicketTypeBadge type={ticket.ticketType || ticket.ticket_type} />
+                    </div>
                     <StatusBadge status={ticket.status} />
                   </div>
                   <p className="text-sm font-medium text-[#111827] line-clamp-1">

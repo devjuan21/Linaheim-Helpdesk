@@ -14,12 +14,14 @@ import Button from '../../components/ui/Button';
 import EmptyState from '../../components/ui/EmptyState';
 import StatusBadge from '../../components/ui/StatusBadge';
 import PriorityBadge from '../../components/ui/PriorityBadge';
+import TicketTypeBadge from '../../components/ui/TicketTypeBadge';
 import AnimatedNumber from '../../components/ui/AnimatedNumber';
 import { useHelpdesk } from '../../context/useHelpdesk';
 import {
   CATEGORY_OPTIONS,
   TICKET_STATUSES,
   TICKET_PRIORITIES,
+  TICKET_TYPE_VALUES,
 } from '../../data/categories';
 import TicketDetailDrawer from '../../components/tickets/TicketDetailDrawer';
 
@@ -35,6 +37,7 @@ export default function MyTickets() {
     statusFromQuery && TICKET_STATUSES.includes(statusFromQuery) ? statusFromQuery : 'All'
   );
   const [selectedPriority, setSelectedPriority] = useState('All');
+  const [selectedTicketType, setSelectedTicketType] = useState('All');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [sortBy, setSortBy] = useState('newest'); // 'newest' | 'oldest' | 'updated'
 
@@ -51,10 +54,11 @@ export default function MyTickets() {
     const openTicketId = searchParams.get('openTicket');
     if (!openTicketId) return;
 
-    if (searchQuery || selectedStatus !== 'All' || selectedPriority !== 'All' || selectedCategory !== 'All') {
+    if (searchQuery || selectedStatus !== 'All' || selectedPriority !== 'All' || selectedTicketType !== 'All' || selectedCategory !== 'All') {
       setSearchQuery('');
       setSelectedStatus('All');
       setSelectedPriority('All');
+      setSelectedTicketType('All');
       setSelectedCategory('All');
     }
 
@@ -62,7 +66,7 @@ export default function MyTickets() {
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete('openTicket');
     setSearchParams(nextParams, { replace: true });
-  }, [searchParams, searchQuery, selectedStatus, selectedPriority, selectedCategory, setSearchParams]);
+  }, [searchParams, searchQuery, selectedStatus, selectedPriority, selectedTicketType, selectedCategory, setSearchParams]);
 
   // Summary counts configuration
   const summaryCounters = [
@@ -78,6 +82,7 @@ export default function MyTickets() {
     setSearchQuery('');
     setSelectedStatus('All');
     setSelectedPriority('All');
+    setSelectedTicketType('All');
     setSelectedCategory('All');
     setSortBy('newest');
     if (searchParams.has('status')) {
@@ -89,6 +94,7 @@ export default function MyTickets() {
     Boolean(searchQuery.trim()) ||
     selectedStatus !== 'All' ||
     selectedPriority !== 'All' ||
+    selectedTicketType !== 'All' ||
     selectedCategory !== 'All';
 
   // Filtered and Sorted Tickets
@@ -120,6 +126,15 @@ export default function MyTickets() {
       result = result.filter((t) => t.priority === selectedPriority);
     }
 
+    // 3.5. Ticket Type filter
+    if (selectedTicketType !== 'All') {
+      if (selectedTicketType === 'Unclassified') {
+        result = result.filter((t) => !(t.ticketType || t.ticket_type));
+      } else {
+        result = result.filter((t) => (t.ticketType || t.ticket_type) === selectedTicketType);
+      }
+    }
+
     // 4. Category filter
     if (selectedCategory !== 'All') {
       result = result.filter((t) => t.category === selectedCategory);
@@ -139,7 +154,7 @@ export default function MyTickets() {
     });
 
     return result;
-  }, [tickets, searchQuery, selectedStatus, selectedPriority, selectedCategory, sortBy]);
+  }, [tickets, searchQuery, selectedStatus, selectedPriority, selectedTicketType, selectedCategory, sortBy]);
 
   // Date formatting helper
   const formatDate = (dateStr) => {
@@ -265,6 +280,22 @@ export default function MyTickets() {
               ))}
             </select>
 
+            {/* Ticket Type Filter */}
+            <select
+              value={selectedTicketType}
+              onChange={(e) => setSelectedTicketType(e.target.value)}
+              className="bg-white border border-gray-300 rounded-md px-2.5 py-1.5 text-xs text-gray-700 shadow-xs focus:outline-none focus:border-[#ed1c24] cursor-pointer"
+              aria-label="Filter by ticket type"
+            >
+              <option value="All">All Types</option>
+              {TICKET_TYPE_VALUES.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+              <option value="Unclassified">Unclassified</option>
+            </select>
+
             {/* Category Filter */}
             <select
               value={selectedCategory}
@@ -338,6 +369,7 @@ export default function MyTickets() {
                 <thead className="bg-gray-50/80 text-gray-500 text-xs font-semibold uppercase tracking-wider border-b border-gray-100">
                   <tr>
                     <th scope="col" className="px-5 py-3">Ticket ID</th>
+                    <th scope="col" className="px-5 py-3">Type</th>
                     <th scope="col" className="px-5 py-3">Subject</th>
                     <th scope="col" className="px-5 py-3">Category</th>
                     <th scope="col" className="px-5 py-3">Priority</th>
@@ -362,6 +394,9 @@ export default function MyTickets() {
                     >
                       <td className="px-5 py-3.5 font-mono text-xs font-semibold text-gray-700">
                         {t.id}
+                      </td>
+                      <td className="px-5 py-3.5 whitespace-nowrap">
+                        <TicketTypeBadge type={t.ticketType || t.ticket_type} />
                       </td>
                       <td className="px-5 py-3.5 font-medium text-gray-900 max-w-xs truncate">
                         {t.subject}
@@ -413,6 +448,7 @@ export default function MyTickets() {
                       {t.id}
                     </span>
                     <div className="flex items-center gap-1.5">
+                      <TicketTypeBadge type={t.ticketType || t.ticket_type} />
                       <PriorityBadge priority={t.priority} />
                       <StatusBadge status={t.status} />
                     </div>

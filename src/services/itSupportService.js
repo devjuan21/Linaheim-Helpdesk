@@ -14,6 +14,22 @@ import { isPasswordChangeRequest } from './passwordTicketService.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+async function resolveTicketUuid(ticketIdentifier, client = supabase) {
+  if (!ticketIdentifier) return null;
+  const raw = String(ticketIdentifier).trim();
+  if (UUID_REGEX.test(raw)) return raw;
+  try {
+    const { data } = await client
+      .from('tickets')
+      .select('id')
+      .eq('ticket_number', raw)
+      .maybeSingle();
+    return data?.id || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Validates that an attachment meets size and extension criteria.
  */
@@ -130,6 +146,12 @@ export async function fetchTechnicianTickets(technicianId, filters = {}, client 
         description,
         status,
         priority,
+        ticket_type,
+        support_level,
+        escalation_reason,
+        escalated_at,
+        escalation_count,
+        return_to_level_reason,
         created_at,
         updated_at,
         resolved_at,
@@ -157,6 +179,18 @@ export async function fetchTechnicianTickets(technicianId, filters = {}, client 
 
     if (filters.categoryId && filters.categoryId !== 'All') {
       query = query.eq('category_id', filters.categoryId);
+    }
+
+    if (filters.ticketType && filters.ticketType !== 'All') {
+      if (filters.ticketType === 'Unclassified') {
+        query = query.is('ticket_type', null);
+      } else {
+        query = query.eq('ticket_type', filters.ticketType);
+      }
+    }
+
+    if (filters.supportLevel && filters.supportLevel !== 'All') {
+      query = query.eq('support_level', filters.supportLevel);
     }
 
     const { data, error } = await query;
@@ -780,6 +814,139 @@ export async function markAllTechnicianNotificationsRead(technicianId, client = 
     return { success: !error, error: error?.message };
   } catch (err) {
     return { success: false, error: err.message };
+  }
+}
+
+/**
+ * Fetches active Level 2 IT Support technicians for L1 -> L2 escalation target selection.
+ */
+export async function fetchAvailableL2Technicians(client = supabase) {
+  try {
+    const { data, error } = await client
+      .from('profiles')
+      .select('id, first_name, last_name, email, employee_id, support_level, is_active, roles!inner(slug)')
+      .eq('roles.slug', 'it_support')
+      .eq('support_level', 'L2')
+      .eq('is_active', true)
+      .order('first_name', { ascending: true });
+
+    if (error) return { technicians: [], error: error.message };
+    return {
+      technicians: (data || []).map((t) => ({
+        id: t.id,
+        name: `${t.first_name || ''} ${t.last_name || ''}`.trim() || t.email,
+        email: t.email,
+        employeeId: t.employee_id || null,
+        supportLevel: t.support_level || 'L2',
+      })),
+      error: null,
+    };
+  } catch (err) {
+    return { technicians: [], error: err.message || 'Failed to load Level 2 technicians.' };
+  }
+}
+
+/**
+ * Fetches unassigned tickets escalated to the Level 2 support queue.
+ * Only Level 2 IT Support technicians are permitted by RLS to read these rows.
+ */
+export async function fetchL2QueueTickets(client = supabase) {
+  try {
+    const { data, error } = await client
+      .from('tickets')
+      .select(`
+        id,
+        ticket_number,
+        subject,
+        description,
+        status,
+        priority,
+        ticket_type,
+        support_level,
+        escalation_reason,
+        escalated_at,
+        escalation_count,
+        created_at,
+        updated_at,
+        assigned_to,
+        request_source,
+        ticket_categories(id, name),
+        ticket_subcategories(id, name),
+        departments(id, name),
+        requester:profiles!requester_id(id, first_name, last_name, email, employee_id)
+      `)
+      .eq('support_level', 'L2')
+      .is('assigned_to', null)
+      .order('escalated_at', { ascending: false });
+
+    if (error) return { tickets: [], error: error.message };
+    return {
+      tickets: (data || []).filter((t) => !isPasswordChangeRequest(t)),
+      error: null,
+    };
+  } catch (err) {
+    return { tickets: [], error: err.message || 'Failed to fetch L2 queue.' };
+  }
+}
+
+/**
+ * Escalates an assigned Level 1 ticket to Level 2 support via SECURITY DEFINER RPC.
+ */
+export async function escalateTicketToL2({ ticketId, reason, targetL2Id = null }, client = supabase) {
+  if (!ticketId) return { success: false, error: 'Ticket identifier is required.' };
+  const cleanReason = String(reason || '').trim();
+  if (!cleanReason) return { success: false, error: 'Escalation reason is required.' };
+
+  try {
+    const targetUuid = await resolveTicketUuid(ticketId, client);
+    const { data, error } = await client.rpc('escalate_ticket_to_l2', {
+      p_ticket_id: targetUuid || ticketId,
+      p_reason: cleanReason,
+      p_target_l2_id: targetL2Id || null,
+    });
+    if (error) return { success: false, error: error.message };
+    return { success: true, data };
+  } catch (err) {
+    return { success: false, error: err.message || 'Failed to escalate ticket to Level 2.' };
+  }
+}
+
+/**
+ * Claims an unassigned ticket from the Level 2 queue for the authenticated L2 technician.
+ */
+export async function claimL2Ticket(ticketId, client = supabase) {
+  if (!ticketId) return { success: false, error: 'Ticket identifier is required.' };
+  try {
+    const targetUuid = await resolveTicketUuid(ticketId, client);
+    const { data, error } = await client.rpc('claim_l2_ticket', {
+      p_ticket_id: targetUuid || ticketId,
+    });
+    if (error) return { success: false, error: error.message };
+    return { success: true, data };
+  } catch (err) {
+    return { success: false, error: err.message || 'Failed to claim Level 2 ticket.' };
+  }
+}
+
+/**
+ * Returns a Level 2 ticket back to Level 1 support with a required reason.
+ */
+export async function returnTicketToL1({ ticketId, reason, targetL1Id = null }, client = supabase) {
+  if (!ticketId) return { success: false, error: 'Ticket identifier is required.' };
+  const cleanReason = String(reason || '').trim();
+  if (!cleanReason) return { success: false, error: 'Return reason is required.' };
+
+  try {
+    const targetUuid = await resolveTicketUuid(ticketId, client);
+    const { data, error } = await client.rpc('return_ticket_to_l1', {
+      p_ticket_id: targetUuid || ticketId,
+      p_reason: cleanReason,
+      p_target_l1_id: targetL1Id || null,
+    });
+    if (error) return { success: false, error: error.message };
+    return { success: true, data };
+  } catch (err) {
+    return { success: false, error: err.message || 'Failed to return ticket to Level 1.' };
   }
 }
 

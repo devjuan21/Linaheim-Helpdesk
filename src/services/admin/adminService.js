@@ -27,19 +27,21 @@ export async function fetchDashboardMetrics(roleOrOptions, companyIdParam = null
     // 1. Fetch live tickets for count aggregation with department and company info
     const { data: tickets, error: ticketError } = await activeClient
       .from('tickets')
-      .select('id, status, priority, department_id, assigned_to, created_at, departments(id, company_id), requester:profiles!requester_id(id, company_id)');
+      .select('id, status, priority, ticket_type, support_level, escalation_count, department_id, assigned_to, created_at, departments(id, company_id), requester:profiles!requester_id(id, company_id)');
 
     // 2. Fetch profiles count by role if authorized
     let profileCounts = {
       totalEmployees: 0,
       itSupportCount: 0,
+      l1SupportCount: 0,
+      l2SupportCount: 0,
       adminCount: 0,
     };
 
     if (role === 'super_admin' || role === 'admin') {
       const { data: profiles } = await activeClient
         .from('profiles')
-        .select('id, role_id, is_active, company_id, roles(slug)');
+        .select('id, role_id, support_level, is_active, company_id, roles(slug)');
 
       if (profiles && profiles.length > 0) {
         let scopedProfiles = profiles;
@@ -49,9 +51,12 @@ export async function fetchDashboardMetrics(roleOrOptions, companyIdParam = null
         }
 
         profileCounts.totalEmployees = scopedProfiles.filter((p) => p.is_active).length;
-        profileCounts.itSupportCount = scopedProfiles.filter(
+        const activeSupport = scopedProfiles.filter(
           (p) => p.roles?.slug === 'it_support' && p.is_active
-        ).length;
+        );
+        profileCounts.itSupportCount = activeSupport.length;
+        profileCounts.l1SupportCount = activeSupport.filter((p) => (p.support_level || 'L1') === 'L1').length;
+        profileCounts.l2SupportCount = activeSupport.filter((p) => p.support_level === 'L2').length;
         profileCounts.adminCount = scopedProfiles.filter(
           (p) => (p.roles?.slug === 'admin' || p.roles?.slug === 'super_admin') && p.is_active
         ).length;
@@ -83,6 +88,25 @@ export async function fetchDashboardMetrics(roleOrOptions, companyIdParam = null
       const highCount = scopedTickets.filter((t) => t.priority === 'High').length;
       const mediumCount = scopedTickets.filter((t) => t.priority === 'Medium').length;
       const lowCount = scopedTickets.filter((t) => t.priority === 'Low').length;
+
+      // Ticket type & support level breakdowns
+      const ticketTypeBreakdown = {
+        Request: scopedTickets.filter((t) => t.ticket_type === 'Request').length,
+        Incident: scopedTickets.filter((t) => t.ticket_type === 'Incident').length,
+        Event: scopedTickets.filter((t) => t.ticket_type === 'Event').length,
+        Unclassified: scopedTickets.filter((t) => !t.ticket_type).length,
+      };
+      const supportLevelBreakdown = {
+        L1: scopedTickets.filter((t) => (t.support_level || 'L1') === 'L1').length,
+        L2: scopedTickets.filter((t) => t.support_level === 'L2').length,
+        escalated: scopedTickets.filter((t) => Number(t.escalation_count || 0) > 0).length,
+        resolvedByL1: scopedTickets.filter(
+          (t) => (t.status === 'Resolved' || t.status === 'Closed') && (t.support_level || 'L1') === 'L1'
+        ).length,
+        resolvedByL2: scopedTickets.filter(
+          (t) => (t.status === 'Resolved' || t.status === 'Closed') && t.support_level === 'L2'
+        ).length,
+      };
 
       // Fetch genuine return/reopen workflow events for current calendar year (UTC+8)
       const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
@@ -125,6 +149,8 @@ export async function fetchDashboardMetrics(roleOrOptions, companyIdParam = null
           medium: mediumCount,
           low: lowCount,
         },
+        ticketTypeBreakdown,
+        supportLevelBreakdown,
         ...profileCounts,
         isRealtime: true,
       };
@@ -148,8 +174,12 @@ export async function fetchDashboardMetrics(roleOrOptions, companyIdParam = null
     assigned: 0,
     totalEmployees: 0,
     itSupportCount: 0,
+    l1SupportCount: 0,
+    l2SupportCount: 0,
     adminCount: 0,
     priorities: { critical: 0, high: 0, medium: 0, low: 0 },
+    ticketTypeBreakdown: { Request: 0, Incident: 0, Event: 0, Unclassified: 0 },
+    supportLevelBreakdown: { L1: 0, L2: 0, escalated: 0, resolvedByL1: 0, resolvedByL2: 0 },
     isRealtime: false,
   };
 }
@@ -338,7 +368,7 @@ export async function fetchMonthlyTicketMetrics({
 /**
  * Fetch all tickets with rich requester, technician, and department relations.
  */
-export async function fetchAdminTickets({ status, priority, categoryId, departmentId, assignedTo, companyId } = {}, client = supabase) {
+export async function fetchAdminTickets({ status, priority, ticketType, supportLevel, categoryId, departmentId, assignedTo, companyId } = {}, client = supabase) {
   const buildQuery = (includeReturnFields) => {
     const selectFields = includeReturnFields
       ? `
@@ -348,6 +378,16 @@ export async function fetchAdminTickets({ status, priority, categoryId, departme
         description,
         status,
         priority,
+        ticket_type,
+        support_level,
+        escalated_from_level,
+        escalated_by,
+        escalated_at,
+        escalation_reason,
+        escalation_count,
+        returned_to_level_by,
+        returned_to_level_at,
+        return_to_level_reason,
         category_id,
         subcategory_id,
         department_id,
@@ -367,7 +407,7 @@ export async function fetchAdminTickets({ status, priority, categoryId, departme
         ticket_subcategories(id, name),
         departments(id, name, company_id),
         requester:profiles!requester_id(id, company_id),
-        assignee:profiles!assigned_to(id, first_name, last_name, email),
+        assignee:profiles!assigned_to(id, first_name, last_name, email, support_level),
         previous_assignee:profiles!previous_assigned_to(id, first_name, last_name, email)
       `
       : `
@@ -408,6 +448,14 @@ export async function fetchAdminTickets({ status, priority, categoryId, departme
       }
     }
     if (priority && priority !== 'All') query = query.eq('priority', priority);
+    if (ticketType && ticketType !== 'All') {
+      if (ticketType === 'Unclassified') {
+        query = query.is('ticket_type', null);
+      } else {
+        query = query.eq('ticket_type', ticketType);
+      }
+    }
+    if (supportLevel && supportLevel !== 'All') query = query.eq('support_level', supportLevel);
     if (categoryId && categoryId !== 'All') query = query.eq('category_id', categoryId);
     if (departmentId && departmentId !== 'All') query = query.eq('department_id', departmentId);
     if (assignedTo && assignedTo !== 'All') {
@@ -424,7 +472,7 @@ export async function fetchAdminTickets({ status, priority, categoryId, departme
     let { data, error } = await buildQuery(true);
     if (
       error &&
-      /previous_assigned_to|return_reason|returned_at|return_count|previous_assignee|42703|PGRST200|PGRST204/i.test(
+      /previous_assigned_to|return_reason|returned_at|return_count|previous_assignee|ticket_type|support_level|escalated_|returned_to_level|return_to_level|42703|PGRST200|PGRST204/i.test(
         String(error.message || error.code || '')
       )
     ) {
@@ -513,6 +561,21 @@ export async function assignTicket(ticketId, technicianId, options = {}, client 
       updated_at: nowIso,
     };
 
+    if (technicianId) {
+      try {
+        const { data: techProfile } = await client
+          .from('profiles')
+          .select('support_level')
+          .eq('id', technicianId)
+          .maybeSingle();
+        if (techProfile?.support_level === 'L1' || techProfile?.support_level === 'L2') {
+          updates.support_level = techProfile.support_level;
+        }
+      } catch {
+        // Ignore if support_level column is unavailable in minimal mocks
+      }
+    }
+
     // Keep Reopened status on reassignment so technician sees 'Reopened' in My Assignments
     // and must explicitly click Start Working before transitioning.
     if (wasReopened && technicianId) {
@@ -529,12 +592,13 @@ export async function assignTicket(ticketId, technicianId, options = {}, client 
 
     if (
       updateRes.error &&
-      /previous_assigned_to|42703|PGRST204/i.test(
+      /previous_assigned_to|support_level|42703|PGRST204/i.test(
         String(updateRes.error.message || updateRes.error.code || '')
       )
     ) {
       const fallbackUpdates = { ...updates };
       delete fallbackUpdates.previous_assigned_to;
+      delete fallbackUpdates.support_level;
       updateRes = await client
         .from('tickets')
         .update(fallbackUpdates)
@@ -653,6 +717,7 @@ export async function fetchITSupportTeam() {
         email,
         phone_number,
         avatar_url,
+        support_level,
         company_id,
         department_id,
         is_active,
@@ -667,6 +732,7 @@ export async function fetchITSupportTeam() {
     if (
       error &&
       (error.message?.includes('employee_id') ||
+       error.message?.includes('support_level') ||
        error.code === '42703' ||
        error.code === 'PGRST204')
     ) {
@@ -2073,6 +2139,7 @@ export function computeReportsAnalytics(
       id: tech.id,
       name: fullName,
       email: tech.email || '',
+      supportLevel: tech.support_level || 'L1',
       assigned: 0,
       inProgress: 0,
       pendingResolution: 0,
@@ -2095,6 +2162,60 @@ export function computeReportsAnalytics(
 
   const categoryDistribution = computeCategoryDistribution(scopedTickets, { role, companyId });
 
+  // 6. Ticket Type Distribution (Request, Incident, Event, Unclassified)
+  const typeCounts = { Request: 0, Incident: 0, Event: 0, Unclassified: 0 };
+  scopedTickets.forEach((t) => {
+    if (t.ticket_type === 'Request') typeCounts.Request += 1;
+    else if (t.ticket_type === 'Incident') typeCounts.Incident += 1;
+    else if (t.ticket_type === 'Event') typeCounts.Event += 1;
+    else typeCounts.Unclassified += 1;
+  });
+  const ticketTypeDistribution = {
+    total: totalVolume,
+    items: [
+      { key: 'Request', label: 'Request', color: '#2563eb', count: typeCounts.Request },
+      { key: 'Incident', label: 'Incident', color: '#ed1c24', count: typeCounts.Incident },
+      { key: 'Event', label: 'Event', color: '#7c3aed', count: typeCounts.Event },
+      { key: 'Unclassified', label: 'Unclassified', color: '#6b7280', count: typeCounts.Unclassified },
+    ].map((item) => ({
+      ...item,
+      percentage: totalVolume > 0 ? Math.round((item.count / totalVolume) * 1000) / 10 : 0,
+    })),
+  };
+
+  // 7. Support Level Distribution (Level 1 vs Level 2 + Escalations)
+  const l1Tickets = scopedTickets.filter((t) => (t.support_level || 'L1') === 'L1');
+  const l2Tickets = scopedTickets.filter((t) => t.support_level === 'L2');
+  const escalatedCount = scopedTickets.filter((t) => Number(t.escalation_count || 0) > 0).length;
+  const resolvedByL1 = l1Tickets.filter((t) => t.status === 'Resolved').length;
+  const resolvedByL2 = l2Tickets.filter((t) => t.status === 'Resolved').length;
+  const supportLevelDistribution = {
+    total: totalVolume,
+    L1: l1Tickets.length,
+    L2: l2Tickets.length,
+    escalated: escalatedCount,
+    resolvedByL1,
+    resolvedByL2,
+    items: [
+      {
+        key: 'L1',
+        label: 'Level 1 (L1)',
+        color: '#0284c7',
+        count: l1Tickets.length,
+        resolved: resolvedByL1,
+        percentage: totalVolume > 0 ? Math.round((l1Tickets.length / totalVolume) * 1000) / 10 : 0,
+      },
+      {
+        key: 'L2',
+        label: 'Level 2 (L2)',
+        color: '#7c3aed',
+        count: l2Tickets.length,
+        resolved: resolvedByL2,
+        percentage: totalVolume > 0 ? Math.round((l2Tickets.length / totalVolume) * 1000) / 10 : 0,
+      },
+    ],
+  };
+
   return {
     kpis: {
       totalVolume,
@@ -2104,6 +2225,7 @@ export function computeReportsAnalytics(
       hardwarePrinterCount,
       reopenedCount,
       totalReopenEvents: reopenMetrics.totalReopenEvents,
+      escalatedCount,
     },
     reopenedMonthlyTrend: reopenMetrics.monthlyTrend,
     statusDistribution: {
@@ -2114,6 +2236,8 @@ export function computeReportsAnalytics(
       total: totalVolume,
       items: priorityItems,
     },
+    ticketTypeDistribution,
+    supportLevelDistribution,
     departmentComparison,
     technicianWorkload,
     categoryDistribution,
@@ -2242,6 +2366,9 @@ export async function fetchReportsAnalyticsData(
         subject,
         status,
         priority,
+        ticket_type,
+        support_level,
+        escalation_count,
         category_id,
         department_id,
         requester_id,
@@ -2270,6 +2397,7 @@ export async function fetchReportsAnalyticsData(
         first_name,
         last_name,
         email,
+        support_level,
         company_id,
         is_active,
         companies(id, name),

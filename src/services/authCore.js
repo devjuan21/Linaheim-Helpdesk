@@ -150,6 +150,8 @@ export function formatProfile(record, authoritativeRoleSlug = null) {
     fullName,
     role: slug, // NOTE: strictly null if unverified, never defaulted to 'end_user'
     roleName: roleName, // strictly null if unverified
+    supportLevel: record.support_level || (slug === 'it_support' ? 'L1' : null),
+    support_level: record.support_level || (slug === 'it_support' ? 'L1' : null),
     hasValidRole: isValid,
     department: deptRelation?.name || 'General',
     departmentId: record.department_id,
@@ -639,6 +641,7 @@ export async function adminProvisionUserWithClient(
     firstName,
     lastName,
     roleSlug,
+    supportLevel = null,
     departmentId = null,
     companyId = null,
     phoneNumber = null,
@@ -708,6 +711,15 @@ export async function adminProvisionUserWithClient(
     );
 
     if (!fnError) {
+      const createdId = fnData?.user_id || fnData?.id || null;
+      if (roleSlug === 'it_support' && createdId && typeof client?.from === 'function') {
+        const normalizedLevel = supportLevel === 'L2' ? 'L2' : 'L1';
+        try {
+          await client.from('profiles').update({ support_level: normalizedLevel }).eq('id', createdId);
+        } catch {
+          // Non-fatal if migration 36 is not yet applied
+        }
+      }
       return { data: fnData, error: null };
     }
 
@@ -746,6 +758,16 @@ export async function adminProvisionUserWithClient(
     }
 
     return { data: null, error: classifyProvisioningError(error) };
+  }
+
+  const createdId = data?.user_id || data?.id || null;
+  if (roleSlug === 'it_support' && createdId && typeof client?.from === 'function') {
+    const normalizedLevel = supportLevel === 'L2' ? 'L2' : 'L1';
+    try {
+      await client.from('profiles').update({ support_level: normalizedLevel }).eq('id', createdId);
+    } catch {
+      // Non-fatal if migration 36 is not yet applied
+    }
   }
 
   return { data, error: null };
@@ -935,7 +957,7 @@ export async function adminDeleteUserWithClient({ targetUserId, reason = null },
  * Update user account profile information (Admin / Super Admin)
  */
 export async function adminUpdateUserAccountWithClient(
-  { targetUserId, firstName, lastName, departmentId = null, companyId = null, roleSlug = null },
+  { targetUserId, firstName, lastName, departmentId = null, companyId = null, roleSlug = null, supportLevel = null },
   client
 ) {
   if (!targetUserId) {
@@ -955,6 +977,14 @@ export async function adminUpdateUserAccountWithClient(
   });
 
   if (!rpcError) {
+    if (typeof client?.from === 'function' && (supportLevel === 'L1' || supportLevel === 'L2' || (roleSlug && roleSlug !== 'it_support'))) {
+      const nextLevel = roleSlug && roleSlug !== 'it_support' ? null : supportLevel;
+      try {
+        await client.from('profiles').update({ support_level: nextLevel }).eq('id', targetUserId);
+      } catch {
+        // Non-fatal if migration 36 is not yet applied
+      }
+    }
     return { data: rpcData, error: null };
   }
 
@@ -977,6 +1007,11 @@ export async function adminUpdateUserAccountWithClient(
     company_id: companyId || null,
     updated_at: new Date().toISOString(),
   };
+  if (supportLevel === 'L1' || supportLevel === 'L2') {
+    updates.support_level = supportLevel;
+  } else if (roleSlug && roleSlug !== 'it_support') {
+    updates.support_level = null;
+  }
 
   const { data, error } = await client
     .from('profiles')

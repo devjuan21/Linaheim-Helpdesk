@@ -19,13 +19,15 @@ import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import StatusBadge from '../../components/ui/StatusBadge';
 import PriorityBadge from '../../components/ui/PriorityBadge';
+import TicketTypeBadge from '../../components/ui/TicketTypeBadge';
+import SupportLevelBadge from '../../components/ui/SupportLevelBadge';
 import EmptyState from '../../components/ui/EmptyState';
 import AnimatedNumber from '../../components/ui/AnimatedNumber';
 import { useAuth } from '../../context/useAuth';
 import { useHelpdesk } from '../../context/useHelpdesk';
 import { fetchAdminTickets, fetchITSupportTeam, assignTicket, updateTicketPriority } from '../../services/admin/adminService';
 import { adminPreviewTicketReset, adminExecuteTicketReset } from '../../services/authService';
-import { TICKET_STATUSES, TICKET_PRIORITIES } from '../../data/categories';
+import { TICKET_STATUSES, TICKET_PRIORITIES, TICKET_TYPE_VALUES, SUPPORT_LEVEL_VALUES } from '../../data/categories';
 import { subscribeToTicketChanges } from '../../services/realtimeService';
 import { isPasswordChangeRequest } from '../../services/passwordTicketService';
 import TicketDetailDrawer from '../../components/tickets/TicketDetailDrawer';
@@ -44,6 +46,8 @@ export default function AdminTicketManagement() {
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
   const [selectedStatus, setSelectedStatus] = useState(searchParams.get('status') || 'All');
   const [selectedPriority, setSelectedPriority] = useState(searchParams.get('priority') || 'All');
+  const [selectedTicketType, setSelectedTicketType] = useState(searchParams.get('ticketType') || 'All');
+  const [selectedSupportLevel, setSelectedSupportLevel] = useState(searchParams.get('supportLevel') || 'All');
   const [selectedAssignee, setSelectedAssignee] = useState(searchParams.get('assignedTo') || 'All');
 
   // Quick Action Modal state
@@ -135,11 +139,13 @@ export default function AdminTicketManagement() {
     if (
       targetTicket &&
       !matchesCurrentStatus &&
-      (searchQuery || selectedStatus !== 'All' || selectedPriority !== 'All' || selectedAssignee !== 'All')
+      (searchQuery || selectedStatus !== 'All' || selectedPriority !== 'All' || selectedTicketType !== 'All' || selectedSupportLevel !== 'All' || selectedAssignee !== 'All')
     ) {
       setSearchQuery('');
       setSelectedStatus('All');
       setSelectedPriority('All');
+      setSelectedTicketType('All');
+      setSelectedSupportLevel('All');
       setSelectedAssignee('All');
     }
 
@@ -147,12 +153,14 @@ export default function AdminTicketManagement() {
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete('openTicket');
     setSearchParams(nextParams, { replace: true });
-  }, [searchParams, isLoading, tickets, searchQuery, selectedStatus, selectedPriority, selectedAssignee, setSearchParams]);
+  }, [searchParams, isLoading, tickets, searchQuery, selectedStatus, selectedPriority, selectedTicketType, selectedSupportLevel, selectedAssignee, setSearchParams]);
 
   const handleClearFilters = () => {
     setSearchQuery('');
     setSelectedStatus('All');
     setSelectedPriority('All');
+    setSelectedTicketType('All');
+    setSelectedSupportLevel('All');
     setSelectedAssignee('All');
     setSearchParams({});
   };
@@ -161,6 +169,8 @@ export default function AdminTicketManagement() {
     Boolean(searchQuery.trim()) ||
     selectedStatus !== 'All' ||
     selectedPriority !== 'All' ||
+    selectedTicketType !== 'All' ||
+    selectedSupportLevel !== 'All' ||
     selectedAssignee !== 'All';
 
   const processedTickets = useMemo(() => {
@@ -183,6 +193,16 @@ export default function AdminTicketManagement() {
       }
       // 3. Priority
       if (selectedPriority !== 'All' && t.priority !== selectedPriority) return false;
+      // 3.5. Ticket Type
+      if (selectedTicketType !== 'All') {
+        if (selectedTicketType === 'Unclassified') {
+          if (t.ticket_type) return false;
+        } else if (t.ticket_type !== selectedTicketType) {
+          return false;
+        }
+      }
+      // 3.6. Support Level
+      if (selectedSupportLevel !== 'All' && (t.support_level || 'L1') !== selectedSupportLevel) return false;
       // 4. Assignee
       if (selectedAssignee !== 'All') {
         if (selectedAssignee === 'unassigned' && t.assigned_to) return false;
@@ -190,7 +210,7 @@ export default function AdminTicketManagement() {
       }
       return true;
     });
-  }, [tickets, searchQuery, selectedStatus, selectedPriority, selectedAssignee]);
+  }, [tickets, searchQuery, selectedStatus, selectedPriority, selectedTicketType, selectedSupportLevel, selectedAssignee]);
 
   const handleQuickAssign = async () => {
     if (!assignModalTicket) return;
@@ -315,6 +335,31 @@ export default function AdminTicketManagement() {
             </select>
 
             <select
+              value={selectedTicketType}
+              onChange={(e) => setSelectedTicketType(e.target.value)}
+              aria-label="Filter by ticket type"
+              className="h-9 px-2.5 border border-gray-200 rounded-[6px] text-xs font-medium bg-white text-gray-700 focus:outline-none focus:border-[#ed1c24] cursor-pointer"
+            >
+              <option value="All">All Types</option>
+              {TICKET_TYPE_VALUES.map((type) => (
+                <option key={type} value={type}>{type}</option>
+              ))}
+              <option value="Unclassified">Unclassified</option>
+            </select>
+
+            <select
+              value={selectedSupportLevel}
+              onChange={(e) => setSelectedSupportLevel(e.target.value)}
+              aria-label="Filter by support level"
+              className="h-9 px-2.5 border border-gray-200 rounded-[6px] text-xs font-medium bg-white text-gray-700 focus:outline-none focus:border-[#ed1c24] cursor-pointer"
+            >
+              <option value="All">All Levels</option>
+              {SUPPORT_LEVEL_VALUES.map((lvl) => (
+                <option key={lvl} value={lvl}>{lvl}</option>
+              ))}
+            </select>
+
+            <select
               value={selectedAssignee}
               onChange={(e) => setSelectedAssignee(e.target.value)}
               className="h-9 px-2.5 border border-gray-200 rounded-[6px] text-xs font-medium bg-white text-gray-700 focus:outline-none focus:border-[#ed1c24] cursor-pointer"
@@ -393,6 +438,7 @@ export default function AdminTicketManagement() {
               <thead className="bg-gray-50/80 text-gray-500 uppercase tracking-wider text-[10px] border-b border-gray-100">
                 <tr>
                   <th className="py-3 px-4">Ticket ID</th>
+                  <th className="py-3 px-4">Type / Level</th>
                   <th className="py-3 px-4">Subject</th>
                   <th className="py-3 px-4">Requester</th>
                   <th className="py-3 px-4">Category</th>
@@ -418,6 +464,12 @@ export default function AdminTicketManagement() {
                   >
                     <td className="py-3.5 px-4 font-mono font-semibold text-gray-800 whitespace-nowrap">
                       {t.ticket_number || t.id.slice(0, 8)}
+                    </td>
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5">
+                        <TicketTypeBadge type={t.ticket_type} />
+                        <SupportLevelBadge level={t.support_level || 'L1'} />
+                      </div>
                     </td>
                     <td className="py-3.5 px-4 font-medium text-gray-900 max-w-xs truncate">
                       {t.subject}
@@ -513,7 +565,7 @@ export default function AdminTicketManagement() {
                 <option value="">-- Leave Unassigned --</option>
                 {technicians.map((tc) => (
                   <option key={tc.id} value={tc.id}>
-                    {tc.first_name} {tc.last_name} ({tc.email})
+                    [{tc.support_level || 'L1'}] {tc.first_name} {tc.last_name} ({tc.email})
                   </option>
                 ))}
               </select>

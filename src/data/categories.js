@@ -75,6 +75,43 @@ export function getSubcategoriesForCategory(category) {
   return TICKET_CATEGORIES[category];
 }
 
+export const TICKET_TYPES = [
+  {
+    value: 'Request',
+    label: 'Request',
+    description: 'Request IT services, software installation, access, hardware, or configuration.',
+  },
+  {
+    value: 'Incident',
+    label: 'Incident',
+    description: 'Report an unexpected IT issue or disruption affecting normal work.',
+  },
+  {
+    value: 'Event',
+    label: 'Event',
+    description: 'Coordinate an operational IT event, scheduled activity, or planned maintenance.',
+  },
+];
+
+export const TICKET_TYPE_VALUES = TICKET_TYPES.map((t) => t.value);
+
+export const SUPPORT_LEVELS = [
+  {
+    value: 'L1',
+    label: 'Level 1 (L1)',
+    shortLabel: 'L1',
+    description: 'First-line troubleshooting, triage, and resolution.',
+  },
+  {
+    value: 'L2',
+    label: 'Level 2 (L2)',
+    shortLabel: 'L2',
+    description: 'Advanced investigation and escalated issue resolution.',
+  },
+];
+
+export const SUPPORT_LEVEL_VALUES = SUPPORT_LEVELS.map((l) => l.value);
+
 export const TICKET_PRIORITIES = [
   {
     value: 'Low',

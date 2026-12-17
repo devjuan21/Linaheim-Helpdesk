@@ -9,7 +9,7 @@
  */
 
 import { supabase } from '../utils/supabase.js';
-import { ATTACHMENT_CONFIG } from '../data/categories.js';
+import { ATTACHMENT_CONFIG, TICKET_TYPE_VALUES } from '../data/categories.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -36,6 +36,10 @@ async function resolveDatabaseTicketUuid(ticketIdOrNumber, client = supabase) {
  */
 export function validateTicketData(ticketData) {
   const errors = {};
+
+  if (!ticketData.ticketType || !TICKET_TYPE_VALUES.includes(ticketData.ticketType)) {
+    errors.ticketType = 'Please select a ticket type (Request, Incident, or Event).';
+  }
 
   if (!ticketData.subject || !ticketData.subject.trim()) {
     errors.subject = 'Subject is required and cannot be empty or whitespace only.';
@@ -86,6 +90,7 @@ export function validateTicketData(ticketData) {
 export function buildTicketPayload(ticketData, userProfile) {
   const now = new Date().toISOString();
   return {
+    ticketType: ticketData.ticketType || null,
     subject: (ticketData.subject || '').trim(),
     category: ticketData.category || '',
     subcategory: ticketData.subcategory || '',
@@ -187,8 +192,10 @@ export async function submitTicket(ticketData, userProfile) {
         subcategory_id: subcategoryId,
         subject: (ticketData.subject || '').trim(),
         description: (ticketData.description || '').trim(),
+        ticket_type: ticketData.ticketType || null,
         priority: ticketData.priority || 'Medium',
         status: 'New',
+        support_level: 'L1',
         request_source: 'portal',
       })
       .select()
@@ -876,6 +883,15 @@ export function normalizeDatabaseTicket(row) {
     category: row.ticket_categories?.name || row.category || 'General',
     subcategory: row.ticket_subcategories?.name || row.subcategory || '',
     priority: row.priority || 'Medium',
+    ticketType: row.ticket_type || row.ticketType || null,
+    ticket_type: row.ticket_type || row.ticketType || null,
+    supportLevel: row.support_level || row.supportLevel || 'L1',
+    support_level: row.support_level || row.supportLevel || 'L1',
+    escalationReason: row.escalation_reason || null,
+    escalatedAt: row.escalated_at || null,
+    escalatedBy: row.escalated_by || null,
+    escalationCount: Number(row.escalation_count || 0),
+    returnToLevelReason: row.return_to_level_reason || null,
     status: row.status || 'New',
     assigned_to: row.assigned_to || null,
     previous_assigned_to: row.previous_assigned_to || null,

@@ -21,6 +21,8 @@ import Button from '../../components/ui/Button';
 import EmptyState from '../../components/ui/EmptyState';
 import StatusBadge from '../../components/ui/StatusBadge';
 import PriorityBadge from '../../components/ui/PriorityBadge';
+import TicketTypeBadge from '../../components/ui/TicketTypeBadge';
+import SupportLevelBadge from '../../components/ui/SupportLevelBadge';
 import Modal from '../../components/ui/Modal';
 import Textarea from '../../components/ui/Textarea';
 import FormField from '../../components/ui/FormField';
@@ -305,6 +307,8 @@ export default function TicketDetails() {
               <span className="font-mono text-xs font-bold text-gray-700 bg-gray-100 px-2.5 py-1 rounded-md border border-gray-200">
                 {ticket.id}
               </span>
+              <TicketTypeBadge type={ticket.ticketType || ticket.ticket_type} />
+              <SupportLevelBadge level={ticket.supportLevel || ticket.support_level || 'L1'} />
               <StatusBadge status={ticket.status} />
               <PriorityBadge priority={ticket.priority} />
             </div>
@@ -680,6 +684,20 @@ export default function TicketDetails() {
                 <dt className="text-gray-500 font-medium">Company</dt>
                 <dd className="text-gray-700 text-right">
                   {ticket.company || ticket.requester?.company || 'Linaheim'}
+                </dd>
+              </div>
+
+              <div className="py-2.5 flex justify-between gap-2 items-center">
+                <dt className="text-gray-500 font-medium">Ticket Type</dt>
+                <dd>
+                  <TicketTypeBadge type={ticket.ticketType || ticket.ticket_type} />
+                </dd>
+              </div>
+
+              <div className="py-2.5 flex justify-between gap-2 items-center">
+                <dt className="text-gray-500 font-medium">Support Level</dt>
+                <dd>
+                  <SupportLevelBadge level={ticket.supportLevel || ticket.support_level || 'L1'} />
                 </dd>
               </div>
 

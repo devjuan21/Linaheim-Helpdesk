@@ -22,6 +22,7 @@ import {
   CATEGORY_OPTIONS,
   getSubcategoriesForCategory,
   TICKET_PRIORITIES,
+  TICKET_TYPES,
 } from '../../data/categories';
 import { submitTicket } from '../../services/ticketService';
 import { fetchCategoriesWithSubcategories } from '../../services/admin/adminService';
@@ -42,9 +43,11 @@ export default function CreateTicket() {
   const initialSubject = prefill.subject || searchParams.get('subject') || '';
   const initialDescription = prefill.description || searchParams.get('description') || '';
   const initialPriority = prefill.priority || searchParams.get('priority') || 'Medium';
+  const initialTicketType = prefill.ticketType || searchParams.get('ticketType') || '';
 
   // Form state
   const [formData, setFormData] = useState({
+    ticketType: initialTicketType,
     subject: initialSubject,
     category: initialCategory,
     subcategory: initialSubcategory,
@@ -104,6 +107,7 @@ export default function CreateTicket() {
 
   // Check if form is dirty
   const isFormDirty =
+    Boolean(formData.ticketType) ||
     Boolean(formData.subject.trim()) ||
     Boolean(formData.category) ||
     Boolean(formData.subcategory) ||
@@ -149,6 +153,10 @@ export default function CreateTicket() {
   // Field validation
   const validateForm = () => {
     const newErrors = {};
+
+    if (!formData.ticketType) {
+      newErrors.ticketType = 'Please select a ticket type (Request, Incident, or Event).';
+    }
 
     if (!formData.subject.trim()) {
       newErrors.subject = 'Subject is required and cannot be empty or whitespace only.';
@@ -330,6 +338,48 @@ export default function CreateTicket() {
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
         {/* Section 1: Requester Information (Flat, no nested card) */}
         <RequesterInfoSection />
+
+        {/* Section 1.5: Ticket Type (Compact Segmented Selector) */}
+        <FormField
+          id="ticket-type"
+          label="Ticket Type"
+          required
+          error={errors.ticketType}
+        >
+          <div
+            role="radiogroup"
+            aria-label="Ticket Type"
+            className="inline-flex flex-wrap gap-1.5 p-1 bg-gray-100 dark:bg-[#1e2433] rounded-[8px] border border-gray-200 dark:border-gray-700"
+          >
+            {TICKET_TYPES.map((typeOption) => {
+              const isSelected = formData.ticketType === typeOption.value;
+              return (
+                <button
+                  key={typeOption.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  disabled={isSubmitting}
+                  onClick={() => {
+                    setFormData((prev) => ({ ...prev, ticketType: typeOption.value }));
+                    if (errors.ticketType) setErrors((prev) => ({ ...prev, ticketType: undefined }));
+                  }}
+                  className={`px-3.5 py-1.5 rounded-[6px] text-xs font-semibold transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#ed1c24] text-white shadow-xs'
+                      : 'text-gray-700 dark:text-gray-300 hover:bg-white dark:hover:bg-[#2a3142]'
+                  }`}
+                >
+                  {typeOption.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1.5">
+            {TICKET_TYPES.find((t) => t.value === formData.ticketType)?.description ||
+              'Select Request (service/access), Incident (disruption/issue), or Event (scheduled IT activity).'}
+          </p>
+        </FormField>
 
         {/* Section 2: Subject */}
         <FormField

@@ -22,6 +22,8 @@ import AnimatedNumber from '../../components/ui/AnimatedNumber';
 import Button from '../../components/ui/Button';
 import StatusBadge from '../../components/ui/StatusBadge';
 import PriorityBadge from '../../components/ui/PriorityBadge';
+import TicketTypeBadge from '../../components/ui/TicketTypeBadge';
+import SupportLevelBadge from '../../components/ui/SupportLevelBadge';
 import { useAuth } from '../../context/useAuth';
 import { useToast } from '../../context/useToast';
 import { supabase } from '../../utils/supabase';
@@ -72,6 +74,8 @@ export default function ITSupportDashboard() {
           request_source,
           status,
           priority,
+          ticket_type,
+          support_level,
           created_at,
           updated_at,
           department_id,
@@ -267,6 +271,7 @@ export default function ITSupportDashboard() {
           <div className="flex items-center gap-2 text-xs font-bold text-gray-700 uppercase tracking-wider">
             <Layers className="w-4 h-4 text-[#ed1c24]" />
             <span>Quick Access</span>
+            <SupportLevelBadge level={profile?.supportLevel || profile?.support_level || 'L1'} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Link
@@ -418,7 +423,10 @@ export default function ITSupportDashboard() {
                               {deptName}
                             </td>
                             <td className="py-3 px-2 align-middle">
-                              <PriorityBadge priority={t.priority} className="text-[11px] px-2 py-0.5" />
+                              <div className="flex items-center gap-1.5">
+                                <TicketTypeBadge type={t.ticket_type} />
+                                <PriorityBadge priority={t.priority} className="text-[11px] px-2 py-0.5" />
+                              </div>
                             </td>
                             <td className="py-3 px-2 align-middle">
                               <StatusBadge status={t.status} className="text-[11px] px-2 py-0.5" />
@@ -496,7 +504,10 @@ export default function ITSupportDashboard() {
                           <span>
                             {requesterName} • {deptName}
                           </span>
-                          <PriorityBadge priority={t.priority} className="text-[11px] px-2 py-0.5" />
+                          <div className="flex items-center gap-1.5">
+                            <TicketTypeBadge type={t.ticket_type} />
+                            <PriorityBadge priority={t.priority} className="text-[11px] px-2 py-0.5" />
+                          </div>
                         </div>
 
                         <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100">
