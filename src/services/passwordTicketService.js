@@ -291,6 +291,7 @@ async function fallbackInsertPasswordTicket(formData, preparedPayload, client) {
     department_id: departmentId,
     category_id: categoryId,
     subcategory_id: subcategoryId,
+    ticket_type: 'Request',
     subject: 'Password Change Request',
     description: preparedPayload.description,
     priority: 'Medium',
@@ -402,7 +403,7 @@ export async function submitPasswordChangeTicket(formData = {}, client = supabas
 
     const createdRecord = Array.isArray(data) ? data[0] : data;
     const ticketId = createdRecord?.ticket_id || createdRecord?.id;
-    const ticketNumber = createdRecord?.ticket_number || 'TKT-SUBMITTED';
+    const ticketNumber = createdRecord?.ticket_number || 'REQ-SUBMITTED';
 
     if (!ticketId) {
       return {
