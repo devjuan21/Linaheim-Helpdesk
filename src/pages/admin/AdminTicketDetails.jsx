@@ -378,7 +378,9 @@ export default function AdminTicketDetails() {
               <StatusBadge status={ticket.status} />
               <PriorityBadge priority={ticket.priority} />
             </div>
-            <h2 className="text-lg sm:text-xl font-bold text-gray-900 mt-1">{ticket.subject}</h2>
+            <h2 className="text-lg sm:text-xl font-bold text-gray-900 mt-1">
+              {ticket.ticket_type || 'Unclassified'} Ticket
+            </h2>
           </div>
         </div>
 

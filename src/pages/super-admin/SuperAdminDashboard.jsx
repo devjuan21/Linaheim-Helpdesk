@@ -18,6 +18,7 @@ import Card from '../../components/ui/Card';
 import AnimatedNumber from '../../components/ui/AnimatedNumber';
 import StatusBadge from '../../components/ui/StatusBadge';
 import PriorityBadge from '../../components/ui/PriorityBadge';
+import TicketTypeBadge from '../../components/ui/TicketTypeBadge';
 import { fetchDashboardMetrics, fetchAdminTickets, fetchAuditLogs } from '../../services/admin/adminService';
 import MonthlyTicketOverviewChart from '../../components/dashboard/MonthlyTicketOverviewChart';
 import CategoryDistributionPieChart from '../../components/dashboard/CategoryDistributionPieChart';
@@ -390,7 +391,7 @@ export default function SuperAdminDashboard() {
             <thead>
               <tr className="border-b border-[#E2E8F0] text-[#94A3B8] uppercase text-[10px] tracking-wider font-semibold bg-[#F8FAFC]">
                 <th className="py-2.5 px-3">Ticket ID</th>
-                <th className="py-2.5 px-3">Subject</th>
+                <th className="py-2.5 px-3">Ticket Type</th>
                 <th className="py-2.5 px-3">Requester</th>
                 <th className="py-2.5 px-3">Priority</th>
                 <th className="py-2.5 px-3">Status</th>
@@ -421,8 +422,8 @@ export default function SuperAdminDashboard() {
                     <td className="py-3 px-3 font-mono font-semibold text-[#1E293B]">
                       {t.ticket_number || t.id.slice(0, 8)}
                     </td>
-                    <td className="py-3 px-3 font-medium text-[#1E293B] max-w-xs truncate">
-                      {t.subject}
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <TicketTypeBadge type={t.ticket_type} />
                     </td>
                     <td className="py-3 px-3 text-[#64748B]">
                       <div>{t.requester_name || 'Employee'}</div>

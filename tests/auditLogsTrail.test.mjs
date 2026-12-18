@@ -267,7 +267,7 @@ test('6. UI, routing, sidebar, metrics, CSV export, and Migration 26 append-only
   const tableSrc = fs.readFileSync(path.join(projectRoot, 'src/components/audit/AuditLogTable.jsx'), 'utf8');
   assert.match(tableSrc, /onClick=\{\(\) => onSelectTicket\(t\)\}/);
   assert.match(tableSrc, /Ticket #/);
-  assert.match(tableSrc, /Ticket Subject/);
+  assert.match(tableSrc, /Ticket Type/);
   assert.match(tableSrc, /Category/);
   assert.match(tableSrc, /Last Action Date/);
   assert.match(tableSrc, /Last Action By/);

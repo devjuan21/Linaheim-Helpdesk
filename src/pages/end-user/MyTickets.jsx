@@ -101,7 +101,7 @@ export default function MyTickets() {
   const processedTickets = useMemo(() => {
     let result = [...tickets];
 
-    // 1. Search by Ticket ID, Subject, or Description (case-insensitive, trimmed)
+    // 1. Search by Ticket ID, Ticket Type, Category, or Description (case-insensitive, trimmed)
     const query = searchQuery.trim().toLowerCase();
     if (query) {
       result = result.filter((t) => {
@@ -110,9 +110,10 @@ export default function MyTickets() {
           t.ticketId?.toLowerCase().includes(query) ||
           t.ticket_number?.toLowerCase().includes(query) ||
           t.ticketNumber?.toLowerCase().includes(query);
-        const subjectMatch = t.subject?.toLowerCase().includes(query);
+        const typeMatch = (t.ticketType || t.ticket_type || 'Unclassified').toLowerCase().includes(query);
+        const categoryMatch = (t.category || '').toLowerCase().includes(query);
         const descriptionMatch = t.description?.toLowerCase().includes(query);
-        return Boolean(idMatch || subjectMatch || descriptionMatch);
+        return Boolean(idMatch || typeMatch || categoryMatch || descriptionMatch);
       });
     }
 
@@ -369,8 +370,8 @@ export default function MyTickets() {
                 <thead className="bg-gray-50/80 text-gray-500 text-xs font-semibold uppercase tracking-wider border-b border-gray-100">
                   <tr>
                     <th scope="col" className="px-5 py-3">Ticket ID</th>
-                    <th scope="col" className="px-5 py-3">Type</th>
-                    <th scope="col" className="px-5 py-3">Subject</th>
+                    <th scope="col" className="px-5 py-3">Ticket Type</th>
+                    <th scope="col" className="px-5 py-3">Category</th>
                     <th scope="col" className="px-5 py-3">Category</th>
                     <th scope="col" className="px-5 py-3">Priority</th>
                     <th scope="col" className="px-5 py-3">Status</th>
@@ -397,9 +398,6 @@ export default function MyTickets() {
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
                         <TicketTypeBadge type={t.ticketType || t.ticket_type} />
-                      </td>
-                      <td className="px-5 py-3.5 font-medium text-gray-900 max-w-xs truncate">
-                        {t.subject}
                       </td>
                       <td className="px-5 py-3.5 text-xs text-gray-600">
                         {t.category}
@@ -456,7 +454,7 @@ export default function MyTickets() {
 
                   <div>
                     <h4 className="text-sm font-semibold text-gray-900 leading-snug">
-                      {t.subject}
+                      {t.ticketType || t.ticket_type || 'Unclassified'}
                     </h4>
                     <p className="text-xs text-gray-500 mt-0.5">
                       {t.category} {t.subcategory && `• ${t.subcategory}`}

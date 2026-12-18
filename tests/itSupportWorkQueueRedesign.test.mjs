@@ -35,7 +35,7 @@ test('ITSupportTickets Assigned Work Queue includes compact header, single-row f
   // 10 Table Columns & no-wrap protections
   for (const col of [
     'Ticket Number',
-    'Subject',
+    'Ticket Type / Level',
     'Requester',
     'Department',
     'Category',

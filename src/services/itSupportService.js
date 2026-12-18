@@ -202,16 +202,16 @@ export async function fetchTechnicianTickets(technicianId, filters = {}, client 
     // Exclude Password Change Requests (restricted strictly to Super Admin & Admin)
     let result = (data || []).filter((t) => !isPasswordChangeRequest(t));
 
-    // Client-side text search (subject, ticket number, requester name/email)
+    // Client-side text search (ticket type, ticket number, requester name/email)
     if (filters.searchQuery && filters.searchQuery.trim()) {
       const q = filters.searchQuery.trim().toLowerCase();
       result = result.filter((t) => {
         const numMatch = (t.ticket_number || '').toLowerCase().includes(q);
-        const subMatch = (t.subject || '').toLowerCase().includes(q);
+        const typeMatch = (t.ticket_type || 'Unclassified').toLowerCase().includes(q);
         const reqName = t.requester
           ? `${t.requester.first_name || ''} ${t.requester.last_name || ''} ${t.requester.email || ''}`.toLowerCase()
           : '';
-        return numMatch || subMatch || reqName.includes(q);
+        return numMatch || typeMatch || reqName.includes(q);
       });
     }
 

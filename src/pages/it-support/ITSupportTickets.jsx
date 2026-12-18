@@ -303,7 +303,7 @@ export default function ITSupportTickets() {
             />
             <input
               type="text"
-              placeholder="Search ticket #, subject, or requester..."
+              placeholder="Search ticket #, ticket type, or requester..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               aria-label="Search assigned tickets"
@@ -443,8 +443,7 @@ export default function ITSupportTickets() {
                 <thead>
                   <tr className="bg-[#f9fafb] border-b border-[#e5e7eb] text-[11px] font-semibold uppercase tracking-wider text-[#6b7280]">
                     <th className="py-2.5 px-3.5 whitespace-nowrap">Ticket Number</th>
-                    <th className="py-2.5 px-3.5 whitespace-nowrap">Type / Level</th>
-                    <th className="py-2.5 px-3.5">Subject</th>
+                    <th className="py-2.5 px-3.5 whitespace-nowrap">Ticket Type / Level</th>
                     <th className="py-2.5 px-3.5 whitespace-nowrap">Requester</th>
                     <th className="py-2.5 px-3.5 whitespace-nowrap">Department</th>
                     <th className="py-2.5 px-3.5 whitespace-nowrap">Category</th>
@@ -488,9 +487,6 @@ export default function ITSupportTickets() {
                             <TicketTypeBadge type={t.ticket_type} />
                             <SupportLevelBadge level={t.support_level || 'L1'} />
                           </div>
-                        </td>
-                        <td className="py-2.5 px-3.5 font-medium text-[#111827] max-w-[260px] truncate" title={t.subject}>
-                          {t.subject}
                         </td>
                         <td className="py-2.5 px-3.5 text-gray-700 font-medium whitespace-nowrap">
                           {requesterName}
@@ -589,7 +585,7 @@ export default function ITSupportTickets() {
                     </div>
 
                     <p className="text-sm font-semibold text-[#111827] line-clamp-2">
-                      {t.subject}
+                      {t.ticket_type || 'Unclassified'} — {categoryName}
                     </p>
 
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#6b7280]">

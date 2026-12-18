@@ -40,7 +40,6 @@ export default function CreateTicket() {
 
   const initialCategory = prefill.category || searchParams.get('category') || '';
   const initialSubcategory = prefill.subcategory || searchParams.get('subcategory') || '';
-  const initialSubject = prefill.subject || searchParams.get('subject') || '';
   const initialDescription = prefill.description || searchParams.get('description') || '';
   const initialPriority = prefill.priority || searchParams.get('priority') || 'Medium';
   const initialTicketType = prefill.ticketType || searchParams.get('ticketType') || '';
@@ -48,7 +47,6 @@ export default function CreateTicket() {
   // Form state
   const [formData, setFormData] = useState({
     ticketType: initialTicketType,
-    subject: initialSubject,
     category: initialCategory,
     subcategory: initialSubcategory,
     priority: initialPriority,
@@ -108,7 +106,6 @@ export default function CreateTicket() {
   // Check if form is dirty
   const isFormDirty =
     Boolean(formData.ticketType) ||
-    Boolean(formData.subject.trim()) ||
     Boolean(formData.category) ||
     Boolean(formData.subcategory) ||
     Boolean(formData.description.trim()) ||
@@ -158,10 +155,6 @@ export default function CreateTicket() {
       newErrors.ticketType = 'Please select a ticket type (Request, Incident, or Event).';
     }
 
-    if (!formData.subject.trim()) {
-      newErrors.subject = 'Subject is required and cannot be empty or whitespace only.';
-    }
-
     if (!formData.category) {
       newErrors.category = 'Please select an issue category.';
     }
@@ -197,7 +190,6 @@ export default function CreateTicket() {
       const response = await submitTicket(
         {
           ...formData,
-          subject: formData.subject.trim(),
           description: formData.description.trim(),
         },
         activeProfile
@@ -381,27 +373,7 @@ export default function CreateTicket() {
           </p>
         </FormField>
 
-        {/* Section 2: Subject */}
-        <FormField
-          id="ticket-subject"
-          label="Subject"
-          required
-          error={errors.subject}
-        >
-          <Input
-            id="ticket-subject"
-            placeholder="Brief summary of the issue..."
-            value={formData.subject}
-            onChange={(e) => {
-              setFormData((prev) => ({ ...prev, subject: e.target.value }));
-              if (errors.subject) setErrors((prev) => ({ ...prev, subject: undefined }));
-            }}
-            hasError={Boolean(errors.subject)}
-            disabled={isSubmitting}
-          />
-        </FormField>
-
-        {/* Section 3: Category and Subcategory */}
+        {/* Section 2: Category and Subcategory */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <FormField
             id="ticket-category"

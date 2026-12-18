@@ -491,7 +491,7 @@ export default function ITSupportTicketWorkspace() {
               </span>
             </div>
             <h1 className="text-lg sm:text-xl font-bold text-gray-900 mt-1.5 leading-tight">
-              {ticket.subject}
+              {ticket.ticket_type || 'Unclassified'} Ticket
             </h1>
           </div>
         </div>

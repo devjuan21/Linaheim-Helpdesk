@@ -179,9 +179,9 @@ export default function AdminTicketManagement() {
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const num = (t.ticket_number || t.id).toLowerCase();
-        const sub = (t.subject || '').toLowerCase();
+        const typeStr = (t.ticket_type || 'Unclassified').toLowerCase();
         const req = (t.requester_name || t.requester_email || '').toLowerCase();
-        if (!num.includes(q) && !sub.includes(q) && !req.includes(q)) return false;
+        if (!num.includes(q) && !typeStr.includes(q) && !req.includes(q)) return false;
       }
       // 2. Status
       if (selectedStatus !== 'All') {
@@ -438,8 +438,7 @@ export default function AdminTicketManagement() {
               <thead className="bg-gray-50/80 text-gray-500 uppercase tracking-wider text-[10px] border-b border-gray-100">
                 <tr>
                   <th className="py-3 px-4">Ticket ID</th>
-                  <th className="py-3 px-4">Type / Level</th>
-                  <th className="py-3 px-4">Subject</th>
+                  <th className="py-3 px-4">Ticket Type / Level</th>
                   <th className="py-3 px-4">Requester</th>
                   <th className="py-3 px-4">Category</th>
                   <th className="py-3 px-4">Priority</th>
@@ -470,9 +469,6 @@ export default function AdminTicketManagement() {
                         <TicketTypeBadge type={t.ticket_type} />
                         <SupportLevelBadge level={t.support_level || 'L1'} />
                       </div>
-                    </td>
-                    <td className="py-3.5 px-4 font-medium text-gray-900 max-w-xs truncate">
-                      {t.subject}
                     </td>
                     <td className="py-3.5 px-4 text-gray-600">
                       <div>{t.requester_name || 'Staff Member'}</div>

@@ -395,17 +395,16 @@ test('4. Account Management RBAC: Admin cannot modify Admin or Super Admin accou
   assert.equal(updatedUser.role, 'it_support');
 });
 
-test('5. Ticket Validation & Payload: Requires subject, category, priority, and assigns defaults', () => {
+test('5. Ticket Validation & Payload: Requires ticketType, category, priority, and assigns defaults', () => {
   // Empty data validation failure
   const invalidResult = validateTicketData({});
   assert.equal(invalidResult.isValid, false);
-  assert.ok(invalidResult.errors.subject);
+  assert.ok(invalidResult.errors.ticketType);
   assert.ok(invalidResult.errors.category);
 
   // Valid ticket payload generation
   const validData = {
     ticketType: 'Incident',
-    subject: 'Monitor flickering issue',
     description: 'Display port causes screen blink every few minutes.',
     category: 'Hardware',
     subcategory: 'Monitors & Displays',
@@ -421,7 +420,7 @@ test('5. Ticket Validation & Payload: Requires subject, category, priority, and 
     department: 'Sales',
   });
 
-  assert.equal(payload.subject, 'Monitor flickering issue');
+  assert.equal(payload.ticketType, 'Incident');
   assert.equal(payload.priority, 'High');
   assert.equal(payload.status, 'New');
   assert.equal(payload.requester.name, 'Jane User');

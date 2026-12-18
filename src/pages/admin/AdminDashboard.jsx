@@ -11,6 +11,7 @@ import {
 import Card from '../../components/ui/Card';
 import AnimatedNumber from '../../components/ui/AnimatedNumber';
 import PriorityBadge from '../../components/ui/PriorityBadge';
+import TicketTypeBadge from '../../components/ui/TicketTypeBadge';
 import { fetchDashboardMetrics, fetchAdminTickets, fetchITSupportTeam } from '../../services/admin/adminService';
 import { useAuth } from '../../context/useAuth';
 import MonthlyTicketOverviewChart from '../../components/dashboard/MonthlyTicketOverviewChart';
@@ -218,7 +219,7 @@ export default function AdminDashboard() {
                 <thead>
                   <tr className="border-b border-gray-100 text-gray-400 uppercase text-[10px] tracking-wider">
                     <th className="py-2.5 px-3">Ticket ID</th>
-                    <th className="py-2.5 px-3">Subject</th>
+                    <th className="py-2.5 px-3">Ticket Type</th>
                     <th className="py-2.5 px-3">Priority</th>
                     <th className="py-2.5 px-3">Department</th>
                   </tr>
@@ -247,8 +248,8 @@ export default function AdminDashboard() {
                         <td className="py-3 px-3 font-mono font-semibold text-gray-800">
                           {t.ticket_number || t.id.slice(0, 8)}
                         </td>
-                        <td className="py-3 px-3 font-medium text-gray-900 max-w-xs truncate">
-                          {t.subject}
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <TicketTypeBadge type={t.ticket_type} />
                         </td>
                         <td className="py-3 px-3">
                           <PriorityBadge priority={t.priority} />

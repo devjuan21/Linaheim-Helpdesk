@@ -403,11 +403,8 @@ export default function ITSupportDashboard() {
                               <div className="font-bold text-gray-900 font-mono text-xs truncate">
                                 {t.ticket_number || `TKT-${t.id.slice(0, 6)}`}
                               </div>
-                              <div
-                                className="text-[11px] text-gray-500 truncate mt-0.5"
-                                title={t.subject}
-                              >
-                                {t.subject}
+                              <div className="text-[11px] text-gray-500 truncate mt-0.5">
+                                {t.ticket_type || 'Unclassified'} • {t.ticket_categories?.name || 'General'}
                               </div>
                             </td>
                             <td
@@ -494,7 +491,7 @@ export default function ITSupportDashboard() {
                               {t.ticket_number || `TKT-${t.id.slice(0, 6)}`}
                             </div>
                             <p className="text-xs font-medium text-gray-800 line-clamp-2 mt-0.5">
-                              {t.subject}
+                              {t.ticket_type || 'Unclassified'} • {t.ticket_categories?.name || 'General'}
                             </p>
                           </div>
                           <StatusBadge status={t.status} className="text-[11px] px-2 py-0.5 shrink-0" />

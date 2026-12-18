@@ -313,7 +313,7 @@ export default function TicketDetails() {
               <PriorityBadge priority={ticket.priority} />
             </div>
             <h2 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">
-              {ticket.subject}
+              {ticket.ticketType || ticket.ticket_type || 'Unclassified'} Ticket
             </h2>
           </div>
 

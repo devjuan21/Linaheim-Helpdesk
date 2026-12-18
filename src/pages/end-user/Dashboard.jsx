@@ -425,7 +425,7 @@ export default function Dashboard() {
                 <thead>
                   <tr className="bg-[#f9fafb] border-b border-[#e5e7eb] text-[12px] font-semibold uppercase tracking-wider text-[#6b7280]">
                     <th className="py-2.5 px-4 whitespace-nowrap">Ticket #</th>
-                    <th className="py-2.5 px-4">Subject</th>
+                    <th className="py-2.5 px-4">Ticket Type</th>
                     <th className="py-2.5 px-4 whitespace-nowrap">Category</th>
                     <th className="py-2.5 px-4 whitespace-nowrap">Status</th>
                     <th className="py-2.5 px-4 whitespace-nowrap">Last Updated</th>
@@ -448,11 +448,8 @@ export default function Dashboard() {
                       <td className="py-2.5 px-4 font-mono text-xs font-semibold text-gray-800 whitespace-nowrap">
                         {ticket.ticket_number || ticket.id}
                       </td>
-                      <td className="py-2.5 px-4 font-medium text-[#111827] max-w-[340px] truncate" title={ticket.subject}>
-                        <div className="flex items-center gap-2 min-w-0">
-                          <TicketTypeBadge type={ticket.ticketType || ticket.ticket_type} />
-                          <span className="truncate">{ticket.subject}</span>
-                        </div>
+                      <td className="py-2.5 px-4 whitespace-nowrap">
+                        <TicketTypeBadge type={ticket.ticketType || ticket.ticket_type} />
                       </td>
                       <td className="py-2.5 px-4 text-xs text-[#6b7280] whitespace-nowrap">
                         {ticket.category || 'General'}
@@ -495,7 +492,7 @@ export default function Dashboard() {
                     <StatusBadge status={ticket.status} />
                   </div>
                   <p className="text-sm font-medium text-[#111827] line-clamp-1">
-                    {ticket.subject}
+                    {ticket.ticketType || ticket.ticket_type || 'Unclassified'}
                   </p>
                   <div className="mt-1.5 flex items-center justify-between text-xs text-[#6b7280]">
                     <span>{ticket.category || 'General'}</span>

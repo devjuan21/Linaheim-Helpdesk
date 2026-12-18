@@ -59,7 +59,7 @@ export default function AuditFilterToolbar({
           </div>
           <input
             type="text"
-            placeholder="Search by ticket #, subject, requester, or IT Support technician..."
+            placeholder="Search by ticket #, ticket type, requester, or IT Support technician..."
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             aria-label="Search audited tickets"

@@ -41,10 +41,6 @@ export function validateTicketData(ticketData) {
     errors.ticketType = 'Please select a ticket type (Request, Incident, or Event).';
   }
 
-  if (!ticketData.subject || !ticketData.subject.trim()) {
-    errors.subject = 'Subject is required and cannot be empty or whitespace only.';
-  }
-
   if (!ticketData.category) {
     errors.category = 'Please select an issue category.';
   }
@@ -91,7 +87,6 @@ export function buildTicketPayload(ticketData, userProfile) {
   const now = new Date().toISOString();
   return {
     ticketType: ticketData.ticketType || null,
-    subject: (ticketData.subject || '').trim(),
     category: ticketData.category || '',
     subcategory: ticketData.subcategory || '',
     priority: ticketData.priority || 'Medium',
@@ -190,7 +185,7 @@ export async function submitTicket(ticketData, userProfile) {
         department_id: userProfile?.departmentId || userProfile?.department_id || null,
         category_id: categoryId,
         subcategory_id: subcategoryId,
-        subject: (ticketData.subject || '').trim(),
+        subject: (ticketData.subject || '').trim() || ticketData.ticketType || 'Ticket',
         description: (ticketData.description || '').trim(),
         ticket_type: ticketData.ticketType || null,
         priority: ticketData.priority || 'Medium',

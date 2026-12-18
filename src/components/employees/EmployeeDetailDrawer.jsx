@@ -637,8 +637,8 @@ export default function EmployeeDetailDrawer({
                             <PriorityBadge priority={t.priority} />
                           </div>
 
-                          <p className="text-xs font-semibold text-gray-900 truncate" title={t.subject}>
-                            {t.subject}
+                          <p className="text-xs font-semibold text-gray-900 truncate">
+                            {t.ticket_type || 'Unclassified'} Ticket
                           </p>
 
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500">

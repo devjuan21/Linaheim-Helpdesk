@@ -1151,7 +1151,7 @@ export default function TicketDetailDrawer({
               id={titleId}
               className="text-base sm:text-lg font-bold text-gray-900 leading-snug break-words"
             >
-              {isLoading ? 'Loading ticket...' : ticket?.subject || 'Ticket Details'}
+              {isLoading ? 'Loading ticket...' : ticket ? `${ticket.ticketType || ticket.ticket_type || 'Unclassified'} Ticket` : 'Ticket Details'}
             </h2>
           </div>
 

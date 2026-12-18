@@ -205,7 +205,7 @@ export function buildActionDescription(row) {
 
   switch (action) {
     case 'ticket_created':
-      return `Created ticket${ticketRef}${details.subject ? `: ${details.subject}` : ''}.`;
+      return `Created ticket${ticketRef}${details.ticket_type ? `: ${details.ticket_type}` : ''}.`;
     case 'ticket_assigned':
       return `Assigned ticket${ticketRef} to IT Support.`;
     case 'ticket_reassigned':
@@ -488,6 +488,7 @@ export async function fetchAuditLogsDetailed(
         .select(`
           id,
           ticket_number,
+          ticket_type,
           subject,
           status,
           priority,
@@ -916,6 +917,7 @@ export function groupAuditLogsByTicket(normalizedAudits = [], ticketById = {}) {
       groupsMap.set(ticketId, {
         ticketId,
         ticketNumber: ticket?.ticket_number || ev.ticketNumber || ticketId.slice(0, 8),
+        ticketType: ticket?.ticket_type || ev.details?.ticket_type || null,
         subject: ticket?.subject || ev.details?.subject || 'Untitled Ticket',
         category: ticket?.category || ev.category || null,
         subcategory: ticket?.subcategory || null,
@@ -1010,6 +1012,7 @@ export async function fetchTicketAuditList({ limit = 500 } = {}, client = supaba
         .select(`
           id,
           ticket_number,
+          ticket_type,
           subject,
           status,
           priority,

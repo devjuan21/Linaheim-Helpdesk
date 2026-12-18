@@ -374,6 +374,7 @@ export async function fetchAdminTickets({ status, priority, ticketType, supportL
       ? `
         id,
         ticket_number,
+        ticket_type,
         subject,
         description,
         status,
@@ -413,6 +414,7 @@ export async function fetchAdminTickets({ status, priority, ticketType, supportL
       : `
         id,
         ticket_number,
+        ticket_type,
         subject,
         description,
         status,
@@ -2363,6 +2365,7 @@ export async function fetchReportsAnalyticsData(
       .select(`
         id,
         ticket_number,
+        ticket_type,
         subject,
         status,
         priority,
@@ -2526,6 +2529,7 @@ export async function fetchUserCreatedTicketActivityLogs({
       .select(`
         id,
         ticket_number,
+        ticket_type,
         subject,
         status,
         priority,

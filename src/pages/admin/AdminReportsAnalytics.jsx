@@ -125,12 +125,11 @@ export default function AdminReportsAnalytics() {
   // Preserve CSV export functionality
   const handleExportCSV = () => {
     if (tickets.length === 0) return;
-    const headers = ['Ticket Number', 'Type', 'Support Level', 'Subject', 'Status', 'Priority', 'Category', 'Department', 'Created At'];
+    const headers = ['Ticket Number', 'Ticket Type', 'Support Level', 'Status', 'Priority', 'Category', 'Department', 'Created At'];
     const rows = tickets.map((t) => [
       t.ticket_number || t.id,
       t.ticket_type || 'Unclassified',
       t.support_level || 'L1',
-      `"${(t.subject || '').replace(/"/g, '""')}"`,
       t.status,
       t.priority,
       `"${(t.ticket_categories?.name || 'Other').replace(/"/g, '""')}"`,

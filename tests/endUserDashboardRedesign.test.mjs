@@ -32,7 +32,7 @@ test('End User Dashboard includes header CTA, 5-col metric cards, Recent Tickets
   // Recent Tickets structured table + View All Tickets
   assert.ok(dashSrc.includes('View All Tickets'));
   assert.ok(dashSrc.includes('Ticket #'));
-  assert.ok(dashSrc.includes('Subject'));
+  assert.ok(dashSrc.includes('Ticket Type'));
   assert.ok(dashSrc.includes('Category'));
   assert.ok(dashSrc.includes('Status'));
   assert.ok(dashSrc.includes('Last Updated'));

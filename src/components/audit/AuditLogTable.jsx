@@ -118,7 +118,7 @@ export default function AuditLogTable({
                 {renderSortButton('ticketNumber', 'Ticket #')}
               </th>
               <th className="py-2.5 px-2 font-semibold text-gray-600 uppercase tracking-wide leading-tight">
-                Ticket Subject
+                Ticket Type
               </th>
               <th className="py-2.5 px-2">
                 {renderSortButton('category', 'Category')}
@@ -173,13 +173,10 @@ export default function AuditLogTable({
                     </Link>
                   </td>
 
-                  {/* 2. Ticket Subject */}
+                  {/* 2. Ticket Type */}
                   <td className="py-2.5 px-2 align-middle">
-                    <div
-                      className="font-semibold text-gray-900 truncate text-xs"
-                      title={t.subject}
-                    >
-                      {t.subject}
+                    <div className="font-semibold text-gray-900 truncate text-xs">
+                      {t.ticketType || 'Unclassified'}
                     </div>
                     {t.department && (
                       <div className="text-[11px] text-gray-500 truncate">
