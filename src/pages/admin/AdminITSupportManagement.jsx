@@ -194,7 +194,7 @@ export default function AdminITSupportManagement() {
 
       return true;
     });
-  }, [technicians, searchQuery, statusFilter, departmentFilter]);
+  }, [technicians, searchQuery, statusFilter, levelFilter, departmentFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredTeam.length / PAGE_SIZE));
   const safePage = Math.min(currentPage, totalPages);
@@ -204,7 +204,10 @@ export default function AdminITSupportManagement() {
   }, [filteredTeam, safePage]);
 
   const hasActiveFilters =
-    Boolean(searchQuery.trim()) || statusFilter !== 'all' || departmentFilter !== 'all';
+    Boolean(searchQuery.trim()) ||
+    statusFilter !== 'all' ||
+    levelFilter !== 'all' ||
+    departmentFilter !== 'all';
 
   const handleClearFilters = () => {
     setSearchQuery('');
