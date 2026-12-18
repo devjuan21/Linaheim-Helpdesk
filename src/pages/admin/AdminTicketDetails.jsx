@@ -22,6 +22,7 @@ import StatusBadge from '../../components/ui/StatusBadge';
 import PriorityBadge from '../../components/ui/PriorityBadge';
 import TicketTypeBadge from '../../components/ui/TicketTypeBadge';
 import SupportLevelBadge from '../../components/ui/SupportLevelBadge';
+import { resolveTicketType } from '../../data/categories';
 import { useAuth } from '../../context/useAuth';
 import { useToast } from '../../context/useToast';
 import { supabase } from '../../utils/supabase';
@@ -373,13 +374,13 @@ export default function AdminTicketDetails() {
               <span className="font-mono text-xs font-bold text-gray-900 bg-gray-100 px-2 py-0.5 rounded">
                 {ticket.ticket_number || ticket.id.slice(0, 8)}
               </span>
-              <TicketTypeBadge type={ticket.ticket_type} />
+              <TicketTypeBadge type={ticket.ticket_type} ticketNumber={ticket.ticket_number} />
               <SupportLevelBadge level={ticket.support_level || 'L1'} />
               <StatusBadge status={ticket.status} />
               <PriorityBadge priority={ticket.priority} />
             </div>
             <h2 className="text-lg sm:text-xl font-bold text-gray-900 mt-1">
-              {ticket.ticket_type || 'Unclassified'} Ticket
+              {resolveTicketType(ticket.ticket_type, ticket.ticket_number) || 'Unclassified'}
             </h2>
           </div>
         </div>

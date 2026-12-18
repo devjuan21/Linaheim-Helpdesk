@@ -484,7 +484,7 @@ export default function ITSupportTickets() {
                         </td>
                         <td className="py-2.5 px-3.5 whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
-                            <TicketTypeBadge type={t.ticket_type} />
+                            <TicketTypeBadge type={t.ticket_type} ticketNumber={t.ticket_number} />
                             <SupportLevelBadge level={t.support_level || 'L1'} />
                           </div>
                         </td>
@@ -577,7 +577,7 @@ export default function ITSupportTickets() {
                         {t.ticket_number || `TKT-${t.id.slice(0, 6)}`}
                       </span>
                       <div className="flex items-center gap-1.5">
-                        <TicketTypeBadge type={t.ticket_type} />
+                        <TicketTypeBadge type={t.ticket_type} ticketNumber={t.ticket_number} />
                         <SupportLevelBadge level={t.support_level || 'L1'} />
                         <PriorityBadge priority={t.priority} />
                         <StatusBadge status={t.status} />

@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 import { normalizeDatabaseTicket } from '../src/services/ticketService.js';
 import { submitPasswordChangeTicket } from '../src/services/passwordTicketService.js';
+import { resolveTicketType } from '../src/data/categories.js';
 
 const repoRoot = path.resolve(process.cwd());
 
@@ -125,4 +126,32 @@ test('submitPasswordChangeTicket preserves backend REQ-xxxxxx ticket_number', as
   assert.equal(res.success, true);
   assert.equal(res.ticketNumber, 'REQ-000007');
   assert.equal(res.ticket.ticket_number, 'REQ-000007');
+});
+
+test('resolveTicketType derives Request/Incident/Event from REQ-/INC-/EVT- prefixes and keeps TKT- null', () => {
+  assert.equal(resolveTicketType(null, 'REQ-000001'), 'Request');
+  assert.equal(resolveTicketType(null, 'INC-000042'), 'Incident');
+  assert.equal(resolveTicketType(null, 'EVT-000005'), 'Event');
+  assert.equal(resolveTicketType(null, 'TKT-000014'), null);
+  assert.equal(resolveTicketType('Incident', 'INC-000042'), 'Incident');
+
+  const normalizedReqWithNullType = normalizeDatabaseTicket({
+    id: 'uuid-req-null',
+    ticket_number: 'REQ-000001',
+    ticket_type: null,
+    status: 'New',
+    priority: 'Medium',
+    created_at: '2026-05-01T00:00:00Z',
+  });
+  assert.equal(normalizedReqWithNullType.ticketType, 'Request');
+  assert.equal(normalizedReqWithNullType.ticket_type, 'Request');
+
+  const badgeSrc = fs.readFileSync(
+    path.join(repoRoot, 'src', 'components', 'ui', 'TicketTypeBadge.jsx'),
+    'utf8'
+  );
+  assert.match(badgeSrc, /resolveTicketType\(ticketType \?\? type, ticketNumber\)/);
+
+  const mig38Path = path.join(repoRoot, 'database', 'supabase', '38_reconcile_ticket_type_from_prefix.sql');
+  assert.equal(fs.existsSync(mig38Path), true, 'Migration 38 reconciliation SQL must exist');
 });

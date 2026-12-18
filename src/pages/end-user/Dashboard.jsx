@@ -449,7 +449,10 @@ export default function Dashboard() {
                         {ticket.ticket_number || ticket.id}
                       </td>
                       <td className="py-2.5 px-4 whitespace-nowrap">
-                        <TicketTypeBadge type={ticket.ticketType || ticket.ticket_type} />
+                        <TicketTypeBadge
+                        type={ticket.ticketType || ticket.ticket_type}
+                        ticketNumber={ticket.ticket_number || ticket.id}
+                      />
                       </td>
                       <td className="py-2.5 px-4 text-xs text-[#6b7280] whitespace-nowrap">
                         {ticket.category || 'General'}
@@ -487,7 +490,10 @@ export default function Dashboard() {
                       <span className="font-mono text-xs font-semibold text-gray-800">
                         {ticket.ticket_number || ticket.id}
                       </span>
-                      <TicketTypeBadge type={ticket.ticketType || ticket.ticket_type} />
+                      <TicketTypeBadge
+                        type={ticket.ticketType || ticket.ticket_type}
+                        ticketNumber={ticket.ticket_number || ticket.id}
+                      />
                     </div>
                     <StatusBadge status={ticket.status} />
                   </div>

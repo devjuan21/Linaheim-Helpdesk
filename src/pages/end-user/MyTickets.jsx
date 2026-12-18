@@ -397,7 +397,7 @@ export default function MyTickets() {
                         {t.id}
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap">
-                        <TicketTypeBadge type={t.ticketType || t.ticket_type} />
+                        <TicketTypeBadge type={t.ticketType || t.ticket_type} ticketNumber={t.id} />
                       </td>
                       <td className="px-5 py-3.5 text-xs text-gray-600">
                         {t.category}
@@ -446,7 +446,7 @@ export default function MyTickets() {
                       {t.id}
                     </span>
                     <div className="flex items-center gap-1.5">
-                      <TicketTypeBadge type={t.ticketType || t.ticket_type} />
+                      <TicketTypeBadge type={t.ticketType || t.ticket_type} ticketNumber={t.id} />
                       <PriorityBadge priority={t.priority} />
                       <StatusBadge status={t.status} />
                     </div>

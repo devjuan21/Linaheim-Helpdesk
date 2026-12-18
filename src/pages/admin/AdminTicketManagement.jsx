@@ -466,7 +466,7 @@ export default function AdminTicketManagement() {
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
-                        <TicketTypeBadge type={t.ticket_type} />
+                        <TicketTypeBadge type={t.ticket_type} ticketNumber={t.ticket_number} />
                         <SupportLevelBadge level={t.support_level || 'L1'} />
                       </div>
                     </td>

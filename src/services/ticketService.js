@@ -9,7 +9,7 @@
  */
 
 import { supabase } from '../utils/supabase.js';
-import { ATTACHMENT_CONFIG, TICKET_TYPE_VALUES } from '../data/categories.js';
+import { ATTACHMENT_CONFIG, TICKET_TYPE_VALUES, resolveTicketType } from '../data/categories.js';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -813,6 +813,8 @@ export async function fetchEndUserTicketById(ticketId, { callerId = null, client
   const selectExpr = `
     id,
     ticket_number,
+    ticket_type,
+    support_level,
     subject,
     description,
     priority,
@@ -868,6 +870,7 @@ export function normalizeDatabaseTicket(row) {
     ? `${row.assignee.first_name || ''} ${row.assignee.last_name || ''}`.trim()
     : null;
 
+  const resolvedType = resolveTicketType(row.ticket_type || row.ticketType, ticketNumber);
   return {
     id: ticketNumber,
     uuid: row.id,
@@ -878,8 +881,8 @@ export function normalizeDatabaseTicket(row) {
     category: row.ticket_categories?.name || row.category || 'General',
     subcategory: row.ticket_subcategories?.name || row.subcategory || '',
     priority: row.priority || 'Medium',
-    ticketType: row.ticket_type || row.ticketType || null,
-    ticket_type: row.ticket_type || row.ticketType || null,
+    ticketType: resolvedType,
+    ticket_type: resolvedType,
     supportLevel: row.support_level || row.supportLevel || 'L1',
     support_level: row.support_level || row.supportLevel || 'L1',
     escalationReason: row.escalation_reason || null,

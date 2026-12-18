@@ -28,6 +28,7 @@ import StatusBadge from '../ui/StatusBadge';
 import PriorityBadge from '../ui/PriorityBadge';
 import TicketTypeBadge from '../ui/TicketTypeBadge';
 import SupportLevelBadge from '../ui/SupportLevelBadge';
+import { resolveTicketType } from '../../data/categories';
 import AnimatedNumber from '../ui/AnimatedNumber';
 import TicketAttachmentsSection from './TicketAttachmentsSection';
 import NoteAttachmentsList, { formatAttachmentSize } from './NoteAttachmentsList';
@@ -1136,7 +1137,12 @@ export default function TicketDetailDrawer({
               <span className="font-mono text-xs sm:text-sm font-bold text-[#ed1c24] tracking-tight">
                 {ticketNumber}
               </span>
-              {ticket && <TicketTypeBadge type={ticket.ticketType || ticket.ticket_type} />}
+              {ticket && (
+                <TicketTypeBadge
+                  type={ticket.ticketType || ticket.ticket_type}
+                  ticketNumber={ticketNumber}
+                />
+              )}
               {ticket && <SupportLevelBadge level={ticket.supportLevel || ticket.support_level || 'L1'} />}
               {ticket?.status && <StatusBadge status={ticket.status} />}
               {ticket?.priority && <PriorityBadge priority={ticket.priority} />}
@@ -1151,7 +1157,11 @@ export default function TicketDetailDrawer({
               id={titleId}
               className="text-base sm:text-lg font-bold text-gray-900 leading-snug break-words"
             >
-              {isLoading ? 'Loading ticket...' : ticket ? `${ticket.ticketType || ticket.ticket_type || 'Unclassified'} Ticket` : 'Ticket Details'}
+              {isLoading
+                ? 'Loading ticket...'
+                : ticket
+                  ? resolveTicketType(ticket.ticketType || ticket.ticket_type, ticketNumber) || 'Unclassified'
+                  : 'Ticket Details'}
             </h2>
           </div>
 

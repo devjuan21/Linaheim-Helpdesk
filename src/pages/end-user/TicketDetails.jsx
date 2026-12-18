@@ -23,6 +23,7 @@ import StatusBadge from '../../components/ui/StatusBadge';
 import PriorityBadge from '../../components/ui/PriorityBadge';
 import TicketTypeBadge from '../../components/ui/TicketTypeBadge';
 import SupportLevelBadge from '../../components/ui/SupportLevelBadge';
+import { resolveTicketType } from '../../data/categories';
 import Modal from '../../components/ui/Modal';
 import Textarea from '../../components/ui/Textarea';
 import FormField from '../../components/ui/FormField';
@@ -307,13 +308,16 @@ export default function TicketDetails() {
               <span className="font-mono text-xs font-bold text-gray-700 bg-gray-100 px-2.5 py-1 rounded-md border border-gray-200">
                 {ticket.id}
               </span>
-              <TicketTypeBadge type={ticket.ticketType || ticket.ticket_type} />
+              <TicketTypeBadge
+                type={ticket.ticketType || ticket.ticket_type}
+                ticketNumber={ticket.ticket_number || ticket.id}
+              />
               <SupportLevelBadge level={ticket.supportLevel || ticket.support_level || 'L1'} />
               <StatusBadge status={ticket.status} />
               <PriorityBadge priority={ticket.priority} />
             </div>
             <h2 className="text-xl sm:text-2xl font-bold text-gray-900 tracking-tight">
-              {ticket.ticketType || ticket.ticket_type || 'Unclassified'} Ticket
+              {resolveTicketType(ticket.ticketType || ticket.ticket_type, ticket.ticket_number || ticket.id) || 'Unclassified'}
             </h2>
           </div>
 
@@ -690,7 +694,10 @@ export default function TicketDetails() {
               <div className="py-2.5 flex justify-between gap-2 items-center">
                 <dt className="text-gray-500 font-medium">Ticket Type</dt>
                 <dd>
-                  <TicketTypeBadge type={ticket.ticketType || ticket.ticket_type} />
+                  <TicketTypeBadge
+                    type={ticket.ticketType || ticket.ticket_type}
+                    ticketNumber={ticket.ticket_number || ticket.id}
+                  />
                 </dd>
               </div>
 

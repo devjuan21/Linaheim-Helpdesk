@@ -1,4 +1,5 @@
 import { supabase } from '../../utils/supabase.js';
+import { resolveTicketType } from '../../data/categories.js';
 
 const ROLE_LABELS = {
   super_admin: 'Super Admin',
@@ -917,7 +918,10 @@ export function groupAuditLogsByTicket(normalizedAudits = [], ticketById = {}) {
       groupsMap.set(ticketId, {
         ticketId,
         ticketNumber: ticket?.ticket_number || ev.ticketNumber || ticketId.slice(0, 8),
-        ticketType: ticket?.ticket_type || ev.details?.ticket_type || null,
+        ticketType: resolveTicketType(
+          ticket?.ticket_type || ev.details?.ticket_type,
+          ticket?.ticket_number || ev.ticketNumber
+        ),
         subject: ticket?.subject || ev.details?.subject || 'Untitled Ticket',
         category: ticket?.category || ev.category || null,
         subcategory: ticket?.subcategory || null,

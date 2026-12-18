@@ -184,7 +184,7 @@ export default function AuditDetailDrawer({
               id={titleId}
               className="text-base sm:text-lg font-bold text-gray-900 tracking-tight mt-1 truncate"
             >
-              {ticketAudit.ticketType || 'Unclassified'} Ticket
+              {ticketAudit.ticketType || 'Unclassified'}
             </h2>
             <p className="text-xs text-gray-500 mt-0.5 tabular-nums">
               {ticketAudit.totalActivities} recorded audit event(s) • Last activity{' '}

@@ -249,7 +249,7 @@ export default function AdminDashboard() {
                           {t.ticket_number || t.id.slice(0, 8)}
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
-                          <TicketTypeBadge type={t.ticket_type} />
+                          <TicketTypeBadge type={t.ticket_type} ticketNumber={t.ticket_number} />
                         </td>
                         <td className="py-3 px-3">
                           <PriorityBadge priority={t.priority} />

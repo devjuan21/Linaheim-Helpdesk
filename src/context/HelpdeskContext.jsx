@@ -292,6 +292,8 @@ export function HelpdeskProvider({ children }) {
           .select(`
             id,
             ticket_number,
+            ticket_type,
+            support_level,
             subject,
             description,
             priority,

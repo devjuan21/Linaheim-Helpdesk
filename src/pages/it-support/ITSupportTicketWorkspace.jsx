@@ -27,6 +27,7 @@ import StatusBadge from '../../components/ui/StatusBadge';
 import PriorityBadge from '../../components/ui/PriorityBadge';
 import TicketTypeBadge from '../../components/ui/TicketTypeBadge';
 import SupportLevelBadge from '../../components/ui/SupportLevelBadge';
+import { resolveTicketType } from '../../data/categories';
 import { useAuth } from '../../context/useAuth';
 import { useToast } from '../../context/useToast';
 import {
@@ -481,7 +482,7 @@ export default function ITSupportTicketWorkspace() {
               <span className="font-mono text-xs font-bold text-gray-900 bg-gray-100 px-2.5 py-0.5 rounded">
                 {ticket.ticket_number || `TKT-${ticket.id.slice(0, 6)}`}
               </span>
-              <TicketTypeBadge type={ticket.ticket_type} />
+              <TicketTypeBadge type={ticket.ticket_type} ticketNumber={ticket.ticket_number} />
               <SupportLevelBadge level={ticket.support_level || 'L1'} />
               <StatusBadge status={ticket.status} />
               <PriorityBadge priority={ticket.priority} />
@@ -491,7 +492,7 @@ export default function ITSupportTicketWorkspace() {
               </span>
             </div>
             <h1 className="text-lg sm:text-xl font-bold text-gray-900 mt-1.5 leading-tight">
-              {ticket.ticket_type || 'Unclassified'} Ticket
+              {resolveTicketType(ticket.ticket_type, ticket.ticket_number) || 'Unclassified'}
             </h1>
           </div>
         </div>
@@ -1013,7 +1014,7 @@ export default function ITSupportTicketWorkspace() {
 
               <div className="flex justify-between items-center">
                 <span className="text-gray-400">Ticket Type:</span>
-                <TicketTypeBadge type={ticket.ticket_type} />
+                <TicketTypeBadge type={ticket.ticket_type} ticketNumber={ticket.ticket_number} />
               </div>
 
               <div className="flex justify-between items-center">

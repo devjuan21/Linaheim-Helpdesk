@@ -13,6 +13,7 @@ import ITSupportWorkloadChart from '../../components/dashboard/ITSupportWorkload
 import ReturnedTicketAnalyticsCard from '../../components/dashboard/ReturnedTicketAnalyticsCard';
 import { useAuth } from '../../context/useAuth';
 import { fetchReportsAnalyticsData } from '../../services/admin/adminService';
+import { resolveTicketType } from '../../data/categories';
 import { subscribeToTicketChanges, subscribeToTicketActivity } from '../../services/realtimeService';
 
 const DATE_PRESETS = [
@@ -128,7 +129,7 @@ export default function AdminReportsAnalytics() {
     const headers = ['Ticket Number', 'Ticket Type', 'Support Level', 'Status', 'Priority', 'Category', 'Department', 'Created At'];
     const rows = tickets.map((t) => [
       t.ticket_number || t.id,
-      t.ticket_type || 'Unclassified',
+      resolveTicketType(t.ticket_type, t.ticket_number) || 'Unclassified',
       t.support_level || 'L1',
       t.status,
       t.priority,

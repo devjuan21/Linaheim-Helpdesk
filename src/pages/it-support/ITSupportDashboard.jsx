@@ -24,6 +24,7 @@ import StatusBadge from '../../components/ui/StatusBadge';
 import PriorityBadge from '../../components/ui/PriorityBadge';
 import TicketTypeBadge from '../../components/ui/TicketTypeBadge';
 import SupportLevelBadge from '../../components/ui/SupportLevelBadge';
+import { resolveTicketType } from '../../data/categories';
 import { useAuth } from '../../context/useAuth';
 import { useToast } from '../../context/useToast';
 import { supabase } from '../../utils/supabase';
@@ -404,7 +405,7 @@ export default function ITSupportDashboard() {
                                 {t.ticket_number || `TKT-${t.id.slice(0, 6)}`}
                               </div>
                               <div className="text-[11px] text-gray-500 truncate mt-0.5">
-                                {t.ticket_type || 'Unclassified'} • {t.ticket_categories?.name || 'General'}
+                                {resolveTicketType(t.ticket_type, t.ticket_number) || 'Unclassified'} • {t.ticket_categories?.name || 'General'}
                               </div>
                             </td>
                             <td
@@ -421,7 +422,7 @@ export default function ITSupportDashboard() {
                             </td>
                             <td className="py-3 px-2 align-middle">
                               <div className="flex items-center gap-1.5">
-                                <TicketTypeBadge type={t.ticket_type} />
+                                <TicketTypeBadge type={t.ticket_type} ticketNumber={t.ticket_number} />
                                 <PriorityBadge priority={t.priority} className="text-[11px] px-2 py-0.5" />
                               </div>
                             </td>
@@ -491,7 +492,7 @@ export default function ITSupportDashboard() {
                               {t.ticket_number || `TKT-${t.id.slice(0, 6)}`}
                             </div>
                             <p className="text-xs font-medium text-gray-800 line-clamp-2 mt-0.5">
-                              {t.ticket_type || 'Unclassified'} • {t.ticket_categories?.name || 'General'}
+                              {resolveTicketType(t.ticket_type, t.ticket_number) || 'Unclassified'} • {t.ticket_categories?.name || 'General'}
                             </p>
                           </div>
                           <StatusBadge status={t.status} className="text-[11px] px-2 py-0.5 shrink-0" />
@@ -502,7 +503,7 @@ export default function ITSupportDashboard() {
                             {requesterName} • {deptName}
                           </span>
                           <div className="flex items-center gap-1.5">
-                            <TicketTypeBadge type={t.ticket_type} />
+                            <TicketTypeBadge type={t.ticket_type} ticketNumber={t.ticket_number} />
                             <PriorityBadge priority={t.priority} className="text-[11px] px-2 py-0.5" />
                           </div>
                         </div>

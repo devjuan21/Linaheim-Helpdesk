@@ -1,5 +1,6 @@
 import { supabase } from '../../utils/supabase.js';
 import { isPasswordChangeRequest } from '../passwordTicketService.js';
+import { resolveTicketType } from '../../data/categories.js';
 
 /**
  * Fetch operational and system statistics for Super Admin and Admin dashboards.
@@ -484,7 +485,10 @@ export async function fetchAdminTickets({ status, priority, ticketType, supportL
       error = retry.error;
     }
     if (error) throw error;
-    let rows = data || [];
+    let rows = (data || []).map((t) => ({
+      ...t,
+      ticket_type: resolveTicketType(t.ticket_type, t.ticket_number),
+    }));
     if (companyId) {
       const targetComp = String(companyId);
       rows = rows.filter(
@@ -792,7 +796,10 @@ export async function fetchAuditLogs({ limit = 50, offset = 0, action = null } =
 
     const { data, error } = await query;
     if (error) throw error;
-    let rows = data || [];
+    let rows = (data || []).map((t) => ({
+      ...t,
+      ticket_type: resolveTicketType(t.ticket_type, t.ticket_number),
+    }));
     if (companyId) {
       const targetComp = String(companyId);
       rows = rows.filter(

@@ -25,6 +25,8 @@ import {
 import Button from '../ui/Button';
 import StatusBadge from '../ui/StatusBadge';
 import PriorityBadge from '../ui/PriorityBadge';
+import TicketTypeBadge from '../ui/TicketTypeBadge';
+import { resolveTicketType } from '../../data/categories';
 import AnimatedNumber from '../ui/AnimatedNumber';
 import TicketDetailDrawer from '../tickets/TicketDetailDrawer';
 import { useAuth } from '../../context/useAuth';
@@ -637,8 +639,9 @@ export default function EmployeeDetailDrawer({
                             <PriorityBadge priority={t.priority} />
                           </div>
 
-                          <p className="text-xs font-semibold text-gray-900 truncate">
-                            {t.ticket_type || 'Unclassified'} Ticket
+                          <p className="text-xs font-semibold text-gray-900 truncate flex items-center gap-1.5">
+                            <TicketTypeBadge type={t.ticket_type} ticketNumber={t.ticket_number} />
+                            <span>{resolveTicketType(t.ticket_type, t.ticket_number) || 'Unclassified'}</span>
                           </p>
 
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-gray-500">

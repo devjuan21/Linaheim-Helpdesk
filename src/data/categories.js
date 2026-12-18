@@ -112,6 +112,31 @@ export const SUPPORT_LEVELS = [
 
 export const SUPPORT_LEVEL_VALUES = SUPPORT_LEVELS.map((l) => l.value);
 
+const PREFIX_TO_TICKET_TYPE = {
+  'REQ-': 'Request',
+  'INC-': 'Incident',
+  'EVT-': 'Event',
+};
+
+/**
+ * Resolves the canonical Ticket Type ('Request' | 'Incident' | 'Event') from
+ * the stored ticket_type or an unambiguous ticket_number prefix (REQ-/INC-/EVT-).
+ * Returns null for legacy unclassified tickets (e.g. TKT-xxxxxx with NULL type).
+ */
+export function resolveTicketType(ticketType, ticketNumber = null) {
+  const cleanType = typeof ticketType === 'string' ? ticketType.trim() : '';
+  if (cleanType === 'Request' || cleanType === 'Incident' || cleanType === 'Event') {
+    return cleanType;
+  }
+  const cleanNumber = typeof ticketNumber === 'string' ? ticketNumber.trim().toUpperCase() : '';
+  for (const [prefix, mappedType] of Object.entries(PREFIX_TO_TICKET_TYPE)) {
+    if (cleanNumber.startsWith(prefix)) {
+      return mappedType;
+    }
+  }
+  return null;
+}
+
 export const TICKET_PRIORITIES = [
   {
     value: 'Low',

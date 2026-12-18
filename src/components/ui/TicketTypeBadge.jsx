@@ -1,4 +1,5 @@
 import React from 'react';
+import { resolveTicketType } from '../../data/categories';
 
 const TYPE_STYLES = {
   Request: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
@@ -6,10 +7,11 @@ const TYPE_STYLES = {
   Event: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30',
 };
 
-export default function TicketTypeBadge({ ticketType, className = '' }) {
-  const label = ticketType || 'Unclassified';
+export default function TicketTypeBadge({ type, ticketType, ticketNumber, className = '' }) {
+  const resolved = resolveTicketType(ticketType ?? type, ticketNumber);
+  const label = resolved || 'Unclassified';
   const style =
-    TYPE_STYLES[ticketType] ||
+    TYPE_STYLES[resolved] ||
     'bg-gray-100 text-gray-600 border-gray-200 dark:bg-gray-700/40 dark:text-gray-300 dark:border-gray-600';
 
   return (
