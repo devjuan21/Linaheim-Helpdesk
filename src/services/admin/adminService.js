@@ -414,7 +414,6 @@ export async function fetchAdminTickets({ status, priority, ticketType, supportL
       : `
         id,
         ticket_number,
-        ticket_type,
         subject,
         description,
         status,
@@ -450,14 +449,16 @@ export async function fetchAdminTickets({ status, priority, ticketType, supportL
       }
     }
     if (priority && priority !== 'All') query = query.eq('priority', priority);
-    if (ticketType && ticketType !== 'All') {
+    if (includeReturnFields && ticketType && ticketType !== 'All') {
       if (ticketType === 'Unclassified') {
         query = query.is('ticket_type', null);
       } else {
         query = query.eq('ticket_type', ticketType);
       }
     }
-    if (supportLevel && supportLevel !== 'All') query = query.eq('support_level', supportLevel);
+    if (includeReturnFields && supportLevel && supportLevel !== 'All') {
+      query = query.eq('support_level', supportLevel);
+    }
     if (categoryId && categoryId !== 'All') query = query.eq('category_id', categoryId);
     if (departmentId && departmentId !== 'All') query = query.eq('department_id', departmentId);
     if (assignedTo && assignedTo !== 'All') {
